@@ -50,6 +50,8 @@ public class ExploreApp implements Serializable {
     private long installedVersionCode;
     private List<String> categories = new ArrayList<>();
     private List<String> antiFeatures = new ArrayList<>();
+    private java.util.Map<String, String> antiFeatureTitles = new java.util.LinkedHashMap<>();
+    private java.util.Map<String, String> antiFeatureNotes = new java.util.LinkedHashMap<>();
     private List<String> screenshotUrls = new ArrayList<>();
     private long added;
     private long lastUpdated;
@@ -73,6 +75,12 @@ public class ExploreApp implements Serializable {
 
     public List<String> getAntiFeatures() { return antiFeatures; }
     public void setAntiFeatures(List<String> antiFeatures) { this.antiFeatures = antiFeatures == null ? new ArrayList<>() : antiFeatures; }
+
+    public java.util.Map<String, String> getAntiFeatureTitles() { return antiFeatureTitles == null ? new java.util.LinkedHashMap<>() : antiFeatureTitles; }
+    public void setAntiFeatureTitles(java.util.Map<String, String> titles) { this.antiFeatureTitles = titles == null ? new java.util.LinkedHashMap<>() : titles; }
+
+    public java.util.Map<String, String> getAntiFeatureNotes() { return antiFeatureNotes == null ? new java.util.LinkedHashMap<>() : antiFeatureNotes; }
+    public void setAntiFeatureNotes(java.util.Map<String, String> notes) { this.antiFeatureNotes = notes == null ? new java.util.LinkedHashMap<>() : notes; }
 
     public List<String> getScreenshotUrls() { return screenshotUrls; }
     public void setScreenshotUrls(List<String> screenshotUrls) { this.screenshotUrls = screenshotUrls == null ? new ArrayList<>() : screenshotUrls; }
@@ -209,6 +217,8 @@ public class ExploreApp implements Serializable {
         copy.setInstalledVersionCode(installedVersionCode);
         copy.setCategories(new ArrayList<>(categories));
         copy.setAntiFeatures(new ArrayList<>(antiFeatures));
+        copy.setAntiFeatureTitles(new java.util.LinkedHashMap<>(getAntiFeatureTitles()));
+        copy.setAntiFeatureNotes(new java.util.LinkedHashMap<>(getAntiFeatureNotes()));
         copy.setScreenshotUrls(new ArrayList<>(screenshotUrls));
         copy.setAdded(added);
         copy.setLastUpdated(lastUpdated);

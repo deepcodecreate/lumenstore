@@ -490,7 +490,7 @@ public class ManageRepositoriesActivity extends BaseActivity {
         String message = removedSources.size() == 1
                 ? getString(R.string.repos_removed_one, displayName(removedSources.get(0)))
                 : getString(R.string.repos_removed_many, removedSources.size());
-        Snackbar.make(findViewById(R.id.recyclerView), message, Snackbar.LENGTH_LONG)
+        ThemedSnackbar.make(findViewById(R.id.recyclerView), message, Snackbar.LENGTH_LONG)
                 .setAnchorView(addFab)
                 .setAction(R.string.repos_undo, v -> {
                     for (SourceRepository s : removedSources) RepositoryManager.add(app, s);

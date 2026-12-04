@@ -230,7 +230,7 @@ function parseV2(json, indexUrl) {
     out.set(pkg, { pkg, name: pickLoc(m.name) || pkg, summary: pickLoc(m.summary), description: pickLoc(m.description), icon: res(pickLocFile(m.icon)),
       shots, cats: (m.categories || []).map((c) => cats[c] || c), license: m.license || null, source: m.sourceCode || null, website: m.webSite || null, issues: m.issueTracker || null,
       changelog: m.changelog || null, donate: Array.isArray(m.donate) ? m.donate[0] : m.donate || null, author: m.authorName || null,
-      added: Number(m.added) || 0, updated: Number(m.lastUpdated) || 0, versions, ghSlug: gh ? `${gh[1]}/${gh[2].replace(/\.git$/i, "")}` : null });
+      added: Number(m.added) || 0, updated: Number(m.lastUpdated) || 0, anti: Object.keys(m.antiFeatures || {}), versions, ghSlug: gh ? `${gh[1]}/${gh[2].replace(/\.git$/i, "")}` : null });
   }
   return out;
 }
@@ -661,7 +661,8 @@ function setupDetail() {
     sec.push(h("section", { class: "sec" }, h("h2", {}, t("sec_details")), h("div", { class: "kv" }, kv)));
     const lk = [[t("lk_source"), m?.source], [t("lk_website"), m?.website], [t("lk_issues"), m?.issues], [t("lk_changelog"), m?.changelog], [t("lk_donate"), m?.donate]].map(([x, u]) => [x, safeUrl(u)]).filter(([, u]) => u);
     if (lk.length) sec.push(h("section", { class: "sec" }, h("h2", {}, t("sec_links")), h("div", { class: "links" }, lk.map(([x, u]) => h("a", { class: "btn btn-outline btn-sm", href: u, target: "_blank", rel: "noopener noreferrer" }, I.ext(), x)))));
-    if (latest?.anti?.length) sec.push(h("section", { class: "sec" }, h("h2", {}, t("sec_anti")), h("div", { class: "meta-tags" }, latest.anti.map((a) => h("span", { class: "tag" }, a)))));
+    const antiAll = [...new Set([...(m?.anti || []), ...(latest?.anti || [])])];
+    if (antiAll.length) sec.push(h("section", { class: "sec" }, h("h2", {}, t("sec_anti")), h("div", { class: "meta-tags" }, antiAll.map((a) => h("span", { class: "tag" }, a)))));
     if (latest?.perms?.length) sec.push(h("section", { class: "sec" }, h("h2", {}, t("sec_perms"), h("small", {}, nf(latest.perms.length))), h("ul", { class: "perm-list" }, latest.perms.slice(0, 40).map((p) => h("li", {}, p.replace(/^android\.permission\./, ""))))));
     sec.push(h("section", { class: "sec" }, h("h2", {}, t("sec_badge")), h("img", { class: "badge-img", src: "badges/lumen-store.svg", alt: "Get it in Lumen Store" }), codeViewer(badgeTabs(), (k) => badgeSnippets(pkg)[k])));
     regions.body.replaceChildren(...sec);

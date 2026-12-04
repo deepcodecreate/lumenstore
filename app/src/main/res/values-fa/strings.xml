@@ -799,4 +799,13 @@
     <string name="repo_rel_min_set">آپدیت‌ها از %1$s بررسی می‌شوند. برای اعمال ذخیره را بزن.</string>
     <string name="repo_rel_baseline_set">نسخه‌ی نصب‌شده روی %1$s تنظیم شد. برای اعمال ذخیره را بزن.</string>
     <string name="repo_rel_asset_set">قانون APK: %1$s. برای اعمال ذخیره را بزن.</string>
+    <string name="repo_rel_intro">مشخص کن کدام ریلیزها برای این مخزن به‌عنوان آپدیت حساب شوند.</string>
+    <string name="repo_rel_help_auto">پیشنهادی. خودش برنامه را دنبال می‌کند و پیش‌انتشارها را هوشمند مدیریت می‌کند.</string>
+    <string name="repo_rel_help_stable">فقط ریلیزهای پایدار. پیش‌انتشارها نادیده گرفته می‌شوند.</string>
+    <string name="repo_rel_help_pre">فقط پیش‌انتشارها مثل بتا یا rc.</string>
+    <string name="repo_rel_help_any">همهٔ ریلیزها، چه پایدار چه پیش‌انتشار.</string>
+    <string name="repo_rel_advanced">گزینه‌های پیشرفته</string>
+    <string name="repo_rel_advanced_set">%1$d تنظیم‌شده</string>
+    <string name="repo_rel_hint">روی یک ریلیز بزن تا فایل‌هایش را ببینی و از آن به‌عنوان نقطهٔ شروع استفاده کنی.</string>
+    <string name="repo_rel_apk_count">%1$d فایل APK</string>
 </resources>

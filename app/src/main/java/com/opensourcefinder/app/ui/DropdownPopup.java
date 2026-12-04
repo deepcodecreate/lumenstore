@@ -23,6 +23,7 @@ package com.opensourcefinder.app.ui;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
 import android.view.View;
@@ -39,6 +40,7 @@ import android.view.animation.OvershootInterpolator;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -239,7 +241,38 @@ public final class DropdownPopup {
         int minWidth = (int) (200 * density);
         boolean narrow = fixedWidthDp > 0 || anchor.getWidth() < minWidth;
         int contentWidth = fixedWidthDp > 0 ? (int) (fixedWidthDp * density) : Math.max(anchor.getWidth(), minWidth);
-        PopupWindow window = new PopupWindow(wrapper, contentWidth + 2 * margin, ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        int popupWidth = contentWidth + 2 * margin;
+        wrapper.measure(View.MeasureSpec.makeMeasureSpec(popupWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int popupHeight = wrapper.getMeasuredHeight();
+        Rect frame = new Rect();
+        anchor.getWindowVisibleDisplayFrame(frame);
+        int[] location = new int[2];
+        anchor.getLocationOnScreen(location);
+        int anchorTop = location[1];
+        int anchorBottom = location[1] + anchor.getHeight();
+        int spaceBelow = frame.bottom - anchorBottom + margin;
+        int spaceAbove = anchorTop - frame.top + margin;
+        final boolean placeAbove = popupHeight > spaceBelow && spaceAbove > spaceBelow;
+        int available = Math.max(0, Math.min(placeAbove ? spaceAbove : spaceBelow, frame.height()));
+        int windowHeight = ViewGroup.LayoutParams.WRAP_CONTENT;
+        int effectiveHeight = popupHeight;
+        if (popupHeight > available && available > 0) {
+            windowHeight = available;
+            effectiveHeight = available;
+            card.removeView(column);
+            ScrollView scroll = new ScrollView(context);
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            scroll.addView(column, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            card.addView(scroll, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        final int verticalOffset = placeAbove
+                ? -anchor.getHeight() + margin - effectiveHeight
+                : -margin;
+        PopupWindow window = new PopupWindow(wrapper, popupWidth, windowHeight, true);
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         window.setOutsideTouchable(true);
         window.setElevation(0f);
@@ -258,13 +291,13 @@ public final class DropdownPopup {
         }
         try {
             int dir = anchor.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -1 : 1;
-            if (narrow) window.showAsDropDown(anchor, dir * margin, -margin, Gravity.END);
-            else window.showAsDropDown(anchor, -dir * margin, -margin, Gravity.START);
+            if (narrow) window.showAsDropDown(anchor, dir * margin, verticalOffset, Gravity.END);
+            else window.showAsDropDown(anchor, -dir * margin, verticalOffset, Gravity.START);
         } catch (Exception e) {
             return;
         }
         if (duration > 0) {
-            final boolean above = window.isAboveAnchor();
+            final boolean above = placeAbove || window.isAboveAnchor();
             final boolean fromEnd = narrow;
             final boolean rtlPopup = anchor.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
             final ViewTreeObserver observer = card.getViewTreeObserver();

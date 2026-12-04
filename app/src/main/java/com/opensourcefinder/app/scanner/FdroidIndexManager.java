@@ -31,6 +31,7 @@ import com.opensourcefinder.app.model.InstalledAppInfo;
 import com.opensourcefinder.app.model.MatchedApp;
 import com.opensourcefinder.app.R;
 import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -85,7 +86,8 @@ public class FdroidIndexManager {
 
     private static final long EXPLORE_CACHE_TTL_MS = 6L * 60L * 60L * 1000L;
     private static final Object CATALOG_BUILD_LOCK = new Object();
-    private static final String EXPLORE_PARSED_CACHE_FILE = "explore-catalog-v7.json";
+    private static final String EXPLORE_PARSED_CACHE_FILE = "explore-catalog-v8.json";
+    private static final long INDEX_RECHECK_MS = 15L * 60L * 1000L;
     private static final Object EXPLORE_CACHE_LOCK = new Object();
     private static final Object INDEX_DOWNLOAD_LOCK = new Object();
     private static volatile List<ExploreApp> exploreCatalogCache;
@@ -142,6 +144,10 @@ public class FdroidIndexManager {
             app.getSharedPreferences("fdroid_index_" + Integer.toHexString(repo.cacheKey.hashCode()),
                     Context.MODE_PRIVATE).edit().clear().apply();
         }
+    }
+
+    public static boolean isLumenIndex(String indexUrl) {
+        return LUMEN_INDEX_URL.equals(indexUrl);
     }
 
     public static String repoNameFor(String indexUrl) {
@@ -272,22 +278,47 @@ public class FdroidIndexManager {
             return merged;
         }
         final List<RepoDef> repos = activeRepos(context);
-        int repoCount = repos.size();
-        int ri = 0;
-        for (RepoDef repo : repos) {
-            if (stopRequested()) break;
-            final int repoIndex = ri;
-            try {
-                if (progress != null) {
-                    progress.onProgress((repoIndex * 100) / repoCount, context.getString(R.string.fdroid_download_index, repo.name));
-                }
-                Map<String, MatchedApp> part = refreshAndMatch(installedApps, repo.indexUrl, repo.cacheKey, percent -> {
-                    if (progress != null) {
-                        int overall = (repoIndex * 100 + percent) / repoCount;
-                        progress.onProgress(Math.min(99, overall), context.getString(R.string.fdroid_index_progress, repo.name, percent));
+        final int repoCount = repos.size();
+        if (repoCount == 0) {
+            if (progress != null) progress.onProgress(100, context.getString(R.string.done));
+            return merged;
+        }
+        final int[] percents = new int[repoCount];
+        final Object progressLock = new Object();
+        ExecutorService pool = Executors.newFixedThreadPool(Math.min(3, repoCount));
+        List<Future<Map<String, MatchedApp>>> futures = new ArrayList<>();
+        try {
+            for (int i = 0; i < repoCount; i++) {
+                final int repoIndex = i;
+                final RepoDef repo = repos.get(i);
+                futures.add(pool.submit(new Callable<Map<String, MatchedApp>>() {
+                    @Override public Map<String, MatchedApp> call() {
+                        if (stopRequested()) return null;
+                        try {
+                            if (progress != null && repoIndex == 0) {
+                                progress.onProgress(0, context.getString(R.string.fdroid_download_index, repo.name));
+                            }
+                            Map<String, MatchedApp> part = refreshAndMatch(installedApps, repo.indexUrl, repo.cacheKey,
+                                    percent -> reportIndexProgress(progress, percents, progressLock, repoIndex, percent, repo),
+                                    forceRefresh);
+                            resolveGithubReleases(part, forceRefresh);
+                            reportIndexProgress(progress, percents, progressLock, repoIndex, 100, repo);
+                            return part;
+                        } catch (Exception ignored) {
+                            return null;
+                        }
                     }
-                }, forceRefresh);
-                resolveGithubReleases(part, forceRefresh);
+                }));
+            }
+            for (int i = 0; i < repoCount; i++) {
+                if (stopRequested()) break;
+                Map<String, MatchedApp> part;
+                try {
+                    part = futures.get(i).get();
+                } catch (Exception ignored) {
+                    continue;
+                }
+                if (part == null) continue;
                 for (Map.Entry<String, MatchedApp> e : part.entrySet()) {
                     MatchedApp incoming = e.getValue();
                     MatchedApp existing = merged.get(e.getKey());
@@ -300,11 +331,24 @@ public class FdroidIndexManager {
                         merged.put(e.getKey(), incoming);
                     }
                 }
-            } catch (Exception ignored) {}
-            ri++;
+            }
+        } finally {
+            pool.shutdownNow();
         }
         if (progress != null) progress.onProgress(100, context.getString(R.string.done));
         return merged;
+    }
+
+    private void reportIndexProgress(ProgressListener progress, int[] percents, Object lock, int repoIndex, int percent, RepoDef repo) {
+        if (progress == null) return;
+        int overall;
+        synchronized (lock) {
+            percents[repoIndex] = Math.max(percents[repoIndex], Math.min(100, percent));
+            int sum = 0;
+            for (int p : percents) sum += p;
+            overall = sum / percents.length;
+        }
+        progress.onProgress(Math.min(99, overall), context.getString(R.string.fdroid_index_progress, repo.name, percent));
     }
 
     public Map<String, MatchedApp> refreshAndMatch(List<InstalledAppInfo> installedApps, String indexUrl, String cacheKey) throws Exception {
@@ -320,10 +364,15 @@ public class FdroidIndexManager {
     }
 
     public Map<String, MatchedApp> refreshAndMatch(List<InstalledAppInfo> installedApps, String indexUrl, String cacheKey, DownloadProgress dlProgress, boolean forceRefresh) throws Exception {
-        File file = new File(context.getFilesDir(), FILE_PREFIX + "_" + Integer.toHexString(indexUrl.hashCode()));
-        downloadIfNeeded(file, indexUrl, cacheKey, forceRefresh, dlProgress);
         Map<String, InstalledAppInfo> installed = new HashMap<>();
         for (InstalledAppInfo app : installedApps) installed.put(app.getPackageName(), app);
+        if (isLumenIndex(indexUrl)) {
+            byte[] data = LumenIndexSource.load(context, forceRefresh);
+            if (dlProgress != null) dlProgress.onPercent(100);
+            return FdroidIndexV2Parser.parseInstalled(new ByteArrayInputStream(data), installed, indexUrl, repoNameFor(indexUrl));
+        }
+        File file = new File(context.getFilesDir(), FILE_PREFIX + "_" + Integer.toHexString(indexUrl.hashCode()));
+        downloadIfNeeded(file, indexUrl, cacheKey, forceRefresh, dlProgress);
         try {
             return parseInstalled(file, installed, indexUrl);
         } catch (Exception | OutOfMemoryError corrupt) {
@@ -339,16 +388,41 @@ public class FdroidIndexManager {
         if (!isEnabled(context)) return new ArrayList<>();
         if (progress == null) {
             List<ExploreApp> cached = getCachedExploreCatalog(installedPackages);
-            if (cached != null) return cached;
+            if (cached != null) return withLiveLumen(cached, installedPackages);
         }
 
         synchronized (CATALOG_BUILD_LOCK) {
             if (progress == null) {
                 List<ExploreApp> cached = getCachedExploreCatalog(installedPackages);
-                if (cached != null) return cached;
+                if (cached != null) return withLiveLumen(cached, installedPackages);
             }
             return buildExploreCatalog(installedPackages, progress);
         }
+    }
+
+    private List<ExploreApp> parseLumenExplore(Set<String> installedPackages) throws Exception {
+        byte[] data = LumenIndexSource.load(context, false);
+        return FdroidIndexV2Parser.parseExplore(new ByteArrayInputStream(data), LUMEN_INDEX_URL, LUMEN_REPO_NAME, installedPackages);
+    }
+
+    private List<ExploreApp> withLiveLumen(List<ExploreApp> cached, Set<String> installedPackages) {
+        List<ExploreApp> lumen;
+        try {
+            lumen = parseLumenExplore(installedPackages);
+        } catch (Exception | OutOfMemoryError unavailable) {
+            return cached;
+        }
+        Map<String, ExploreApp> byPackage = new LinkedHashMap<>();
+        for (ExploreApp app : cached) {
+            if (LUMEN_REPO_NAME.equalsIgnoreCase(app.getRepoName())) continue;
+            byPackage.put(app.getPackageName(), app);
+        }
+        for (ExploreApp app : lumen) {
+            ExploreApp previous = byPackage.get(app.getPackageName());
+            if (previous != null) app.setPopularRank(previous.getPopularRank());
+            byPackage.put(app.getPackageName(), app);
+        }
+        return new ArrayList<>(byPackage.values());
     }
 
     private List<ExploreApp> buildExploreCatalog(Set<String> installedPackages, ProgressListener progress) {
@@ -367,6 +441,10 @@ public class FdroidIndexManager {
                         if (progress != null) {
                             progress.onProgress((repoIndex * 100) / repoCount,
                                     context.getString(R.string.fdroid_loading_index, repo.name));
+                        }
+                        if (isLumenIndex(repo.indexUrl)) {
+                            LumenIndexSource.load(context, false);
+                            return null;
                         }
                         File file = new File(context.getFilesDir(), FILE_PREFIX + "_" + Integer.toHexString(repo.indexUrl.hashCode()));
                         DownloadProgress dlProgress = percent -> {
@@ -392,22 +470,30 @@ public class FdroidIndexManager {
                     continue;
                 }
                 List<ExploreApp> part;
-                try {
-                    part = parseExplore(file, repo.indexUrl, repo.name, installedPackages);
-                } catch (Exception | OutOfMemoryError corrupt) {
+                if (file == null) {
                     try {
-                        file.delete();
-                        DownloadProgress dlProgress = percent -> {
-                            if (progress != null) {
-                                int overall = (repoIndex * 100 + percent) / repoCount;
-                                progress.onProgress(Math.min(99, overall),
-                                        context.getString(R.string.fdroid_index_progress, repo.name, percent));
-                            }
-                        };
-                        downloadIfNeeded(file, repo.indexUrl, repo.cacheKey, true, dlProgress);
-                        part = parseExplore(file, repo.indexUrl, repo.name, installedPackages);
-                    } catch (Exception | OutOfMemoryError retryFailed) {
+                        part = parseLumenExplore(installedPackages);
+                    } catch (Exception | OutOfMemoryError lumenFailed) {
                         continue;
+                    }
+                } else {
+                    try {
+                        part = parseExplore(file, repo.indexUrl, repo.name, installedPackages);
+                    } catch (Exception | OutOfMemoryError corrupt) {
+                        try {
+                            file.delete();
+                            DownloadProgress dlProgress = percent -> {
+                                if (progress != null) {
+                                    int overall = (repoIndex * 100 + percent) / repoCount;
+                                    progress.onProgress(Math.min(99, overall),
+                                            context.getString(R.string.fdroid_index_progress, repo.name, percent));
+                                }
+                            };
+                            downloadIfNeeded(file, repo.indexUrl, repo.cacheKey, true, dlProgress);
+                            part = parseExplore(file, repo.indexUrl, repo.name, installedPackages);
+                        } catch (Exception | OutOfMemoryError retryFailed) {
+                            continue;
+                        }
                     }
                 }
                 for (ExploreApp a : part) {
@@ -603,13 +689,19 @@ public class FdroidIndexManager {
                 file.delete();
             }
 
+            android.content.SharedPreferences prefs = context.getSharedPreferences(
+                    "fdroid_index_" + Integer.toHexString(cacheKey.hashCode()), Context.MODE_PRIVATE);
+            if (!forceRefresh && file.exists()
+                    && System.currentTimeMillis() - prefs.getLong("checked_at", 0L) < INDEX_RECHECK_MS) {
+                if (dlProgress != null) dlProgress.onPercent(100);
+                return;
+            }
+
             HttpURLConnection connection = com.opensourcefinder.app.network.HttpClients.open(new URL(fetchUrl));
             connection.setConnectTimeout(10000);
             connection.setReadTimeout(120000);
             connection.setRequestProperty("User-Agent", "OpenSourceFinder/1.0");
             connection.setUseCaches(false);
-            android.content.SharedPreferences prefs = context.getSharedPreferences(
-                    "fdroid_index_" + Integer.toHexString(cacheKey.hashCode()), Context.MODE_PRIVATE);
             if (!forceRefresh && file.exists()) {
                 String etag = prefs.getString("etag", null);
                 if (etag != null) connection.setRequestProperty("If-None-Match", etag);
@@ -619,6 +711,7 @@ public class FdroidIndexManager {
             int code = connection.getResponseCode();
             if (code == HttpURLConnection.HTTP_NOT_MODIFIED && file.exists() && isHealthyIndexFile(file)) {
                 connection.disconnect();
+                prefs.edit().putLong("checked_at", System.currentTimeMillis()).apply();
                 if (dlProgress != null) dlProgress.onPercent(100);
                 return;
             }
@@ -678,6 +771,7 @@ public class FdroidIndexManager {
             android.content.SharedPreferences.Editor ed = prefs.edit();
             if (newEtag != null) ed.putString("etag", newEtag);
             if (newModified != null) ed.putString("last_modified", newModified);
+            ed.putLong("checked_at", System.currentTimeMillis());
             ed.apply();
             if (dlProgress != null) dlProgress.onPercent(100);
         }

@@ -2,6 +2,20 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.5-beta]
+
+### Added
+- Anti-features from the Lumen repository are shown on an app's page. They are read from the app's own metadata as well as from its versions, with the repository's titles and per-app reasons when the index provides them
+
+### Changed
+- The Lumen index is read live from GitHub into memory instead of being downloaded as a file, with a short in-memory cache, ETag revalidation and a jsDelivr fallback. New apps and changes appear without waiting for the explore cache
+- Update checks read F-Droid, IzzyOnDroid and Lumen at the same time, and large indexes are not re-checked on the network again within 15 minutes unless you force a refresh
+- The release rules screen is simpler: a channel selector with a short explanation, advanced options that stay folded until needed, and compact release cards that expand on tap
+- The removal message for manual repositories and the release rules messages follow the app theme
+
+### Fixed
+- The three-dot menu in the manual repositories list opens upward near the bottom of the screen and shows every option, or scrolls when the screen is too short
+
 ## [0.6.4-beta]
 
 ### Fixed

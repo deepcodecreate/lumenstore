@@ -1,0 +1,1 @@
+Anti-features from the Lumen index are shown on app pages. The Lumen index is read live instead of downloaded, update checks run in parallel, the release rules screen is simpler, and the repository menu now opens fully near the bottom.

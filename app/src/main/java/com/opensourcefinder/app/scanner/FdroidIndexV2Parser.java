@@ -30,6 +30,7 @@ import com.opensourcefinder.app.model.InstalledAppInfo;
 import com.opensourcefinder.app.model.MatchedApp;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -85,11 +86,15 @@ public final class FdroidIndexV2Parser {
         List<String> categories = new ArrayList<>();
         List<String> screenshots = new ArrayList<>();
         List<Version> versions = new ArrayList<>();
+        List<String> antiFeatures = new ArrayList<>();
+        Map<String, String> antiFeatureNotes = new LinkedHashMap<>();
         String releases;
     }
 
     private static final class Parsed {
         final Map<String, String> categoryNames = new HashMap<>();
+        final Map<String, String> antiFeatureTitles = new HashMap<>();
+        final Map<String, String> antiFeatureDescriptions = new HashMap<>();
         final Map<String, Entry> entries = new LinkedHashMap<>();
     }
 
@@ -109,7 +114,13 @@ public final class FdroidIndexV2Parser {
     }
 
     public static Map<String, MatchedApp> parseInstalled(File file, Map<String, InstalledAppInfo> installed, String indexUrl, String repoName) throws Exception {
-        Parsed parsed = parse(file, installed::containsKey);
+        try (InputStream in = new FileInputStream(file)) {
+            return parseInstalled(in, installed, indexUrl, repoName);
+        }
+    }
+
+    public static Map<String, MatchedApp> parseInstalled(InputStream in, Map<String, InstalledAppInfo> installed, String indexUrl, String repoName) throws Exception {
+        Parsed parsed = parse(in, installed::containsKey);
         String base = baseOf(indexUrl);
         Map<String, MatchedApp> result = new HashMap<>();
         for (Map.Entry<String, Entry> e : parsed.entries.entrySet()) {
@@ -157,7 +168,13 @@ public final class FdroidIndexV2Parser {
     }
 
     public static List<ExploreApp> parseExplore(File file, String indexUrl, String repoName, Set<String> installedPackages) throws Exception {
-        Parsed parsed = parse(file, null);
+        try (InputStream in = new FileInputStream(file)) {
+            return parseExplore(in, indexUrl, repoName, installedPackages);
+        }
+    }
+
+    public static List<ExploreApp> parseExplore(InputStream in, String indexUrl, String repoName, Set<String> installedPackages) throws Exception {
+        Parsed parsed = parse(in, null);
         String base = baseOf(indexUrl);
         List<ExploreApp> result = new ArrayList<>();
         for (Map.Entry<String, Entry> e : parsed.entries.entrySet()) {
@@ -204,6 +221,7 @@ public final class FdroidIndexV2Parser {
             app.setDonateUrl(meta.donate);
             app.setAuthorName(meta.authorName);
             app.setLicense(meta.license);
+            applyAntiFeatures(app, meta, latest, parsed);
             if (latest == null) {
                 app.setPreviousVersions(new ArrayList<>());
                 app.setRepoName(repoName);
@@ -212,7 +230,6 @@ public final class FdroidIndexV2Parser {
                 continue;
             }
             app.setApkSize(latest.size);
-            app.setAntiFeatures(new ArrayList<>(latest.antiFeatures));
             app.setPermissions(latest.permissions.isEmpty() ? null : latest.permissions);
 
             List<Version> ordered = new ArrayList<>(meta.versions);
@@ -302,9 +319,45 @@ public final class FdroidIndexV2Parser {
         return s == null || s.trim().isEmpty();
     }
 
+    private static void applyAntiFeatures(ExploreApp app, Entry meta, Version latest, Parsed parsed) {
+        List<String> features = new ArrayList<>();
+        addFeatures(features, meta.antiFeatures);
+        if (latest != null) addFeatures(features, latest.antiFeatures);
+        Map<String, String> titles = new LinkedHashMap<>();
+        Map<String, String> notes = new LinkedHashMap<>();
+        for (String feature : features) {
+            String title = parsed.antiFeatureTitles.get(feature);
+            if (!isEmpty(title)) titles.put(feature, title);
+            String note = meta.antiFeatureNotes.get(feature);
+            if (isEmpty(note)) note = parsed.antiFeatureDescriptions.get(feature);
+            if (!isEmpty(note)) notes.put(feature, note);
+        }
+        app.setAntiFeatures(features);
+        app.setAntiFeatureTitles(titles);
+        app.setAntiFeatureNotes(notes);
+    }
+
+    private static void addFeatures(List<String> target, List<String> source) {
+        for (String feature : source) {
+            if (isEmpty(feature)) continue;
+            String value = feature.trim();
+            boolean known = false;
+            for (String existing : target) {
+                if (existing.equalsIgnoreCase(value)) { known = true; break; }
+            }
+            if (!known) target.add(value);
+        }
+    }
+
     private static Parsed parse(File file, PackageFilter filter) throws Exception {
+        try (InputStream in = new FileInputStream(file)) {
+            return parse(in, filter);
+        }
+    }
+
+    private static Parsed parse(InputStream in, PackageFilter filter) throws Exception {
         Parsed parsed = new Parsed();
-        try (JsonReader reader = new JsonReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+        try (JsonReader reader = new JsonReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
             reader.beginObject();
             while (reader.hasNext()) {
                 String name = reader.nextName();
@@ -351,6 +404,28 @@ public final class FdroidIndexV2Parser {
                     }
                     reader.endObject();
                     if (!isEmpty(label)) parsed.categoryNames.put(id, label);
+                }
+                reader.endObject();
+            } else if ("antiFeatures".equals(key) && reader.peek() == JsonToken.BEGIN_OBJECT) {
+                reader.beginObject();
+                while (reader.hasNext()) {
+                    String id = reader.nextName();
+                    if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+                        reader.skipValue();
+                        continue;
+                    }
+                    String title = null;
+                    String description = null;
+                    reader.beginObject();
+                    while (reader.hasNext()) {
+                        String field = reader.nextName();
+                        if ("name".equals(field)) title = readLocalized(reader);
+                        else if ("description".equals(field)) description = readLocalized(reader);
+                        else reader.skipValue();
+                    }
+                    reader.endObject();
+                    if (!isEmpty(title)) parsed.antiFeatureTitles.put(id, title);
+                    if (!isEmpty(description)) parsed.antiFeatureDescriptions.put(id, description);
                 }
                 reader.endObject();
             } else {
@@ -409,8 +484,36 @@ public final class FdroidIndexV2Parser {
                 case "donate": entry.donate = readFirstString(reader); break;
                 case "added": entry.added = readLong(reader); break;
                 case "lastUpdated": entry.lastUpdated = readLong(reader); break;
+                case "antiFeatures": readMetadataAntiFeatures(reader, entry); break;
                 default: reader.skipValue();
             }
+        }
+        reader.endObject();
+    }
+
+    private static void readMetadataAntiFeatures(JsonReader reader, Entry entry) throws Exception {
+        JsonToken token = reader.peek();
+        if (token == JsonToken.BEGIN_ARRAY) {
+            for (String name : readStringArray(reader)) {
+                if (!isEmpty(name)) entry.antiFeatures.add(name.trim());
+            }
+            return;
+        }
+        if (token != JsonToken.BEGIN_OBJECT) {
+            reader.skipValue();
+            return;
+        }
+        reader.beginObject();
+        while (reader.hasNext()) {
+            String name = reader.nextName();
+            String note = null;
+            JsonToken valueToken = reader.peek();
+            if (valueToken == JsonToken.BEGIN_OBJECT || valueToken == JsonToken.STRING) note = readLocalized(reader);
+            else reader.skipValue();
+            if (isEmpty(name)) continue;
+            String id = name.trim();
+            entry.antiFeatures.add(id);
+            if (!isEmpty(note)) entry.antiFeatureNotes.put(id, note.trim());
         }
         reader.endObject();
     }

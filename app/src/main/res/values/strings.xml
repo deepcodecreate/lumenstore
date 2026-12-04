@@ -800,4 +800,13 @@ This will replace your current app list and repositories with this backup. Conti
     <string name="repo_rel_min_set">Updates will be checked from %1$s. Tap Save to apply.</string>
     <string name="repo_rel_baseline_set">Installed version set to %1$s. Tap Save to apply.</string>
     <string name="repo_rel_asset_set">APK rule: %1$s. Tap Save to apply.</string>
+    <string name="repo_rel_intro">Choose which releases count as updates for this repository.</string>
+    <string name="repo_rel_help_auto">Recommended. Follows the app on its own and handles pre-releases for you.</string>
+    <string name="repo_rel_help_stable">Only stable releases. Pre-releases are ignored.</string>
+    <string name="repo_rel_help_pre">Only pre-releases such as beta or rc.</string>
+    <string name="repo_rel_help_any">Every release, stable or pre-release.</string>
+    <string name="repo_rel_advanced">Advanced options</string>
+    <string name="repo_rel_advanced_set">%1$d set</string>
+    <string name="repo_rel_hint">Tap a release to see its files and use it as a starting point.</string>
+    <string name="repo_rel_apk_count">%1$d APK</string>
 </resources>

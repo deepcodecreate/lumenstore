@@ -803,6 +803,17 @@ public class ExploreDetailActivity extends BaseActivity {
         return "ic_alert_triangle";
     }
 
+    private String antiFeatureTitle(String feature) {
+        String title = app.getAntiFeatureTitles().get(feature);
+        return TextUtils.isEmpty(title) ? feature : title;
+    }
+
+    private CharSequence antiFeatureText(String feature) {
+        String note = app.getAntiFeatureNotes().get(feature);
+        if (!TextUtils.isEmpty(note)) return note;
+        return getString(antiFeatureDescription(feature));
+    }
+
     private int antiFeatureDescription(String feature) {
         String key = feature.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]", "");
         if (key.contains("nonfreenet")) return R.string.af_nonfreenet;
@@ -843,7 +854,7 @@ public class ExploreDetailActivity extends BaseActivity {
         row.addView(iconFrame);
 
         TextView label = new TextView(this);
-        label.setText(feature);
+        label.setText(antiFeatureTitle(feature));
         label.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
         label.setTextColor(MaterialColors.getColor(row, com.google.android.material.R.attr.colorOnSurface, 0));
         int muted = MaterialColors.getColor(row, com.google.android.material.R.attr.colorOnSurfaceVariant, 0);
@@ -854,7 +865,7 @@ public class ExploreDetailActivity extends BaseActivity {
         textColumn.setLayoutParams(columnParams);
         textColumn.addView(label);
         TextView description = new TextView(this);
-        description.setText(antiFeatureDescription(feature));
+        description.setText(antiFeatureText(feature));
         description.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall);
         description.setTextColor(muted);
         LinearLayout.LayoutParams descriptionParams = new LinearLayout.LayoutParams(
