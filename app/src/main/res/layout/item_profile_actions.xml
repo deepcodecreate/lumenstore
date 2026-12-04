@@ -15,6 +15,10 @@
         android:insetTop="0dp"
         android:insetBottom="0dp"
         android:minHeight="40dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
         android:text="@string/btn_view_in_browser"
         android:textAllCaps="false"
         app:cornerRadius="20dp" />
@@ -27,6 +31,10 @@
         android:insetTop="0dp"
         android:insetBottom="0dp"
         android:minHeight="40dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
         android:text="@string/profile_share"
         android:textAllCaps="false"
         app:cornerRadius="20dp" />
@@ -39,6 +47,10 @@
         android:insetTop="0dp"
         android:insetBottom="0dp"
         android:minHeight="40dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
         android:text="@string/logout"
         android:textAllCaps="false"
         app:cornerRadius="20dp" />

@@ -2,7 +2,7 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.6.5-beta]
+## [0.6.6-beta]
 
 ### Added
 - Anti-features from the Lumen repository are shown on an app's page. They are read from the app's own metadata as well as from its versions, with the repository's titles and per-app reasons when the index provides them
@@ -15,6 +15,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Fixed
 - The three-dot menu in the manual repositories list opens upward near the bottom of the screen and shows every option, or scrolls when the screen is too short
+- Snackbar messages now use the app colors and their text is visible
+- Buttons on the GitHub profile screen stay on one line instead of wrapping
+- Buttons in the release rules screen have clear spacing between them
 
 ## [0.6.4-beta]
 
