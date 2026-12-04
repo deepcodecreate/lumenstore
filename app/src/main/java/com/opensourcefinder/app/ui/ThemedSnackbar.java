@@ -22,7 +22,6 @@
 package com.opensourcefinder.app.ui;
 
 import android.content.res.ColorStateList;
-import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 
 import com.google.android.material.color.MaterialColors;
@@ -42,16 +41,10 @@ final class ThemedSnackbar {
     }
 
     private static void style(Snackbar bar, View themeSource) {
-        float density = themeSource.getResources().getDisplayMetrics().density;
         int surface = MaterialColors.getColor(themeSource, com.google.android.material.R.attr.colorSurfaceContainerHigh);
         int onSurface = MaterialColors.getColor(themeSource, com.google.android.material.R.attr.colorOnSurface);
         int primary = MaterialColors.getColor(themeSource, androidx.appcompat.R.attr.colorPrimary);
-        int outline = MaterialColors.getColor(themeSource, com.google.android.material.R.attr.colorOutlineVariant);
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(surface);
-        background.setCornerRadius(18f * density);
-        background.setStroke(Math.max(1, Math.round(density)), outline);
-        bar.getView().setBackground(background);
+        bar.setBackgroundTint(surface);
         bar.setTextColor(onSurface);
         bar.setActionTextColor(ColorStateList.valueOf(primary));
     }

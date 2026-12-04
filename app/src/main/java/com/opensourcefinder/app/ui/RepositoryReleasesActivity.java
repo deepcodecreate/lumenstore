@@ -282,7 +282,9 @@ public class RepositoryReleasesActivity extends BaseActivity {
         save.setAllCaps(false);
         save.setText(R.string.repo_rel_save);
         save.setOnClickListener(v -> { AppPreferences.performHaptic(v); save(); });
-        actions.addView(reset, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        resetLp.setMarginEnd(dp(12));
+        actions.addView(reset, resetLp);
         actions.addView(save, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
         LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -641,12 +643,12 @@ public class RepositoryReleasesActivity extends BaseActivity {
             pickValue(baselineInput, tag, R.string.repo_rel_baseline_set);
         });
         LinearLayout.LayoutParams fromLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        fromLp.setMarginEnd(dp(8));
+        fromLp.setMarginEnd(dp(12));
         actions.addView(from, fromLp);
         actions.addView(mine, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        actionsLp.topMargin = dp(8);
+        actionsLp.topMargin = dp(12);
         details.addView(actions, actionsLp);
 
         card.setOnClickListener(v -> {
