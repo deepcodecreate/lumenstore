@@ -203,7 +203,7 @@ public class SecurityActivity extends BaseActivity {
                 vtStatus.setVisibility(View.VISIBLE);
                 vtStatus.setText(message);
                 vtStatus.setTextColor(MaterialColors.getColor(vtStatus, failed
-                        ? com.google.android.material.R.attr.colorError : androidx.appcompat.R.attr.colorPrimary));
+                        ? androidx.appcompat.R.attr.colorError : androidx.appcompat.R.attr.colorPrimary));
             }
         };
 
@@ -653,19 +653,19 @@ public class SecurityActivity extends BaseActivity {
     private int scoreColor(int score) {
         if (score >= 85) return MaterialColors.getColor(statusTitle, androidx.appcompat.R.attr.colorPrimary);
         if (score >= 60) return MaterialColors.getColor(statusTitle, com.google.android.material.R.attr.colorTertiary);
-        return MaterialColors.getColor(statusTitle, com.google.android.material.R.attr.colorError);
+        return MaterialColors.getColor(statusTitle, androidx.appcompat.R.attr.colorError);
     }
 
     private int levelColor(int level) {
         if (level == SecurityFinding.OK) return MaterialColors.getColor(statusTitle, androidx.appcompat.R.attr.colorPrimary);
         if (level == SecurityFinding.INFO) return MaterialColors.getColor(statusTitle, com.google.android.material.R.attr.colorOnSurfaceVariant);
         if (level == SecurityFinding.WARN) return MaterialColors.getColor(statusTitle, com.google.android.material.R.attr.colorTertiary);
-        return MaterialColors.getColor(statusTitle, com.google.android.material.R.attr.colorError);
+        return MaterialColors.getColor(statusTitle, androidx.appcompat.R.attr.colorError);
     }
 
     private int appColor(int level) {
         if (level == AppRisk.MEDIUM) return MaterialColors.getColor(statusTitle, com.google.android.material.R.attr.colorTertiary);
-        if (level >= AppRisk.HIGH) return MaterialColors.getColor(statusTitle, com.google.android.material.R.attr.colorError);
+        if (level >= AppRisk.HIGH) return MaterialColors.getColor(statusTitle, androidx.appcompat.R.attr.colorError);
         return MaterialColors.getColor(statusTitle, androidx.appcompat.R.attr.colorPrimary);
     }
 
