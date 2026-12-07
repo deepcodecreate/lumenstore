@@ -1,0 +1,1 @@
+New security shield screen from the home toolbar: a device security score, checks of device settings and installed apps, a check against CISA's exploited vulnerabilities list, optional VirusTotal reputation checks and a live per-app network usage monitor.

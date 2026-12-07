@@ -2,6 +2,15 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.7-beta]
+
+### Added
+- A security shield screen, opened from a new shield button in the home toolbar. It gives the device a 0 to 100 security score and checks the security patch level, Android version, screen lock, debugging, root signs, accessibility services, device administrators, notification access, app verification and private DNS
+- Installed apps are analyzed on the device for risky permissions, debuggable builds, outdated target versions, apps open to other apps without a permission, debug or weak signing certificates, unknown install sources and long-unmaintained apps. Each risky app shows its reasons and has shortcuts to app info and uninstall
+- The shield compares your patch level with CISA's public list of exploited Android vulnerabilities
+- Optional VirusTotal reputation checks for the riskiest apps. Add your own free API key and only file hashes are sent, with results cached for a week
+- A live network monitor in the same screen shows the device's download and upload speed and how much data each app has used today. Per-app usage needs the usage access permission
+
 ## [0.6.6-beta]
 
 ### Added

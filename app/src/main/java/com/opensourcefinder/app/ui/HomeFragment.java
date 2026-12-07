@@ -349,6 +349,18 @@ public class HomeFragment extends Fragment {
                 if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).openSettings();
             });
         }
+        ImageView shieldIcon = view.findViewById(R.id.shieldButtonIcon);
+        View shieldButton = view.findViewById(R.id.shieldButton);
+        if (shieldIcon != null) shieldIcon.setImageResource(TablerIconRes.get(requireContext(), "ic_shield_check"));
+        if (shieldButton != null) {
+            MotionHelper.attachPressScale(shieldButton);
+            shieldButton.setOnClickListener(v -> {
+                AppPreferences.performHaptic(v);
+                if (scanPanelOpen) hideScanPanel();
+                if (homeMenuOpen) hideHomeMenu();
+                startActivity(new Intent(requireContext(), SecurityActivity.class));
+            });
+        }
         ImageView moreIcon = view.findViewById(R.id.moreButtonIcon);
         View moreButton = view.findViewById(R.id.moreButton);
         if (moreIcon != null) moreIcon.setImageResource(TablerIconRes.get(requireContext(), "ic_dots_vertical"));
@@ -362,6 +374,7 @@ public class HomeFragment extends Fragment {
         android.widget.LinearLayout headerActions = homeHeader.actions();
         if (headerActions != null) {
             reparentToHeaderActions(headerActions, scanStatusButton);
+            reparentToHeaderActions(headerActions, shieldButton);
             reparentToHeaderActions(headerActions, settingsButton);
             reparentToHeaderActions(headerActions, moreButton);
         }
