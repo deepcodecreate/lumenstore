@@ -14,7 +14,6 @@ import android.text.format.DateUtils;
 import android.text.format.Formatter;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -26,24 +25,21 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.color.MaterialColors;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.snackbar.Snackbar;
-import com.google.android.material.textfield.TextInputEditText;
-import com.google.android.material.textfield.TextInputLayout;
 import com.opensourcefinder.app.R;
 import com.opensourcefinder.app.security.AppRisk;
 import com.opensourcefinder.app.security.NetUsageMonitor;
 import com.opensourcefinder.app.security.SecurityFinding;
 import com.opensourcefinder.app.security.SecurityScanner;
-import com.opensourcefinder.app.security.SecurityStore;
-import com.opensourcefinder.app.security.VirusTotalClient;
 
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -61,12 +57,12 @@ public class SecurityActivity extends BaseActivity {
     private NetUsageAdapter adapter;
     private SecurityScanner.Result result;
     private NetUsageMonitor.Snapshot lastSnapshot;
-    private SecurityScanner.VirusTotalListener virusTotalListener;
     private boolean showAllApps;
-    private boolean vtStarted;
     private boolean netTab;
     private boolean live;
     private int sortMode;
+    private boolean resortPending = true;
+    private final List<Integer> rowOrder = new ArrayList<>();
     private ValueAnimator dotAnimator;
 
     private View shieldPage;
@@ -84,8 +80,6 @@ public class SecurityActivity extends BaseActivity {
     private LinearLayout appsContainer;
     private TextView appsEmpty;
     private MaterialButton appsToggle;
-    private TextView vtStatus;
-    private MaterialButton vtButton;
     private View liveDot;
     private TextView liveDown;
     private TextView liveUp;
@@ -122,8 +116,6 @@ public class SecurityActivity extends BaseActivity {
         appsContainer = findViewById(R.id.appsContainer);
         appsEmpty = findViewById(R.id.appsEmpty);
         appsToggle = findViewById(R.id.appsToggle);
-        vtStatus = findViewById(R.id.vtStatus);
-        vtButton = findViewById(R.id.vtButton);
         liveDot = findViewById(R.id.liveDot);
         liveDown = findViewById(R.id.liveDown);
         liveUp = findViewById(R.id.liveUp);
@@ -133,7 +125,6 @@ public class SecurityActivity extends BaseActivity {
         netList = findViewById(R.id.netList);
         netEmpty = findViewById(R.id.netEmpty);
 
-        ((ImageView) findViewById(R.id.vtIcon)).setImageResource(TablerIconRes.get(this, "ic_af_shield"));
         gauge.setCaption(getString(R.string.sec_caption));
         statApps.setText(formatNumber(0));
         statIssues.setText(formatNumber(0));
@@ -151,18 +142,15 @@ public class SecurityActivity extends BaseActivity {
         SegmentedOptions.bind(findViewById(R.id.segmentContainer),
                 new String[]{getString(R.string.sec_tab_shield), getString(R.string.sec_tab_network)}, 0, this::selectTab);
         SegmentedOptions.bind(findViewById(R.id.netSortContainer),
-                new String[]{getString(R.string.net_sort_speed), getString(R.string.net_sort_total)}, 0, index -> {
+                new String[]{getString(R.string.net_sort_total), getString(R.string.net_sort_speed)}, 0, index -> {
                     sortMode = index;
+                    resortPending = true;
                     if (lastSnapshot != null) renderRows(lastSnapshot);
                 });
 
         scanButton.setOnClickListener(v -> {
             AppPreferences.performHaptic(v);
             startScan();
-        });
-        vtButton.setOnClickListener(v -> {
-            AppPreferences.performHaptic(v);
-            showKeyDialog();
         });
         appsToggle.setOnClickListener(v -> {
             AppPreferences.performHaptic(v);
@@ -175,45 +163,11 @@ public class SecurityActivity extends BaseActivity {
         });
         MotionHelper.attachPressScale(scanButton);
 
-        virusTotalListener = new SecurityScanner.VirusTotalListener() {
-            @Override public void onProgress(int done, int total) {
-                vtStatus.setTextColor(MaterialColors.getColor(vtStatus, androidx.appcompat.R.attr.colorPrimary));
-                vtStatus.setVisibility(View.VISIBLE);
-                vtStatus.setText(getString(R.string.sec_vt_progress, done + 1, total));
-            }
-
-            @Override public void onVerdict(AppRisk app, VirusTotalClient.Verdict verdict) {
-                int before = app.score();
-                app.applyVerdict(verdict);
-                if (app.score() == before || result == null) return;
-                result.sortApps();
-                renderSummary(result, true);
-                renderApps(result);
-            }
-
-            @Override public void onFinished(int status) {
-                int message;
-                boolean failed = true;
-                if (status == VirusTotalClient.STATUS_RATE_LIMITED) message = R.string.sec_vt_rate;
-                else if (status == VirusTotalClient.STATUS_BAD_KEY) message = R.string.sec_vt_badkey;
-                else {
-                    message = R.string.sec_vt_done;
-                    failed = false;
-                }
-                vtStatus.setVisibility(View.VISIBLE);
-                vtStatus.setText(message);
-                vtStatus.setTextColor(MaterialColors.getColor(vtStatus, failed
-                        ? androidx.appcompat.R.attr.colorError : androidx.appcompat.R.attr.colorPrimary));
-            }
-        };
-
-        updateVirusTotalCard();
         MotionHelper.animateEntrance(findViewById(R.id.heroCard), 0);
         MotionHelper.animateEntrance(findViewById(R.id.statsRow), 1);
         MotionHelper.animateEntrance(findViewById(R.id.deviceCard), 2);
         MotionHelper.animateEntrance(findViewById(R.id.appsCard), 3);
-        MotionHelper.animateEntrance(findViewById(R.id.vtCard), 4);
-        MotionHelper.animateEntrance(findViewById(R.id.noteCard), 5);
+        MotionHelper.animateEntrance(findViewById(R.id.noteCard), 4);
 
         SecurityScanner.Result cached = SecurityScanner.lastFresh();
         if (cached != null) {
@@ -248,7 +202,6 @@ public class SecurityActivity extends BaseActivity {
 
     private void startScan() {
         if (scanner.isRunning()) return;
-        vtStarted = false;
         gauge.clearScore();
         gauge.setScanning(true);
         statusTitle.setText(R.string.sec_status_scanning);
@@ -285,6 +238,8 @@ public class SecurityActivity extends BaseActivity {
     private String stageText(int stage, String detail) {
         if (stage == SecurityScanner.STAGE_APPS) return getString(R.string.sec_stage_apps, detail);
         if (stage == SecurityScanner.STAGE_ONLINE) return getString(R.string.sec_stage_online);
+        if (stage == SecurityScanner.STAGE_FEED) return getString(R.string.sec_stage_feed);
+        if (stage == SecurityScanner.STAGE_EXPLOITS) return getString(R.string.sec_stage_exploits);
         return getString(R.string.sec_stage_device);
     }
 
@@ -300,10 +255,6 @@ public class SecurityActivity extends BaseActivity {
         renderSummary(r, animate);
         renderFindings(r);
         renderApps(r);
-        if (!vtStarted && SecurityStore.hasVirusTotalKey(this)) {
-            vtStarted = true;
-            scanner.checkVirusTotal(r, virusTotalListener);
-        }
     }
 
     private void renderSummary(SecurityScanner.Result r, boolean animate) {
@@ -322,8 +273,8 @@ public class SecurityActivity extends BaseActivity {
                     DateUtils.getRelativeTimeSpanString(r.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)));
         }
         countUp(statApps, r.scanned);
-        countUp(statIssues, r.deviceIssues() + r.riskyApps());
-        countUp(statRisky, r.riskyApps());
+        countUp(statIssues, r.deviceIssues() + r.threatCount());
+        countUp(statRisky, r.threatCount());
     }
 
     private void renderFindings(SecurityScanner.Result r) {
@@ -358,10 +309,7 @@ public class SecurityActivity extends BaseActivity {
 
     private void renderApps(SecurityScanner.Result r) {
         appsContainer.removeAllViews();
-        List<AppRisk> risky = new ArrayList<>();
-        for (AppRisk app : r.apps) {
-            if (app.level() >= AppRisk.MEDIUM) risky.add(app);
-        }
+        List<AppRisk> risky = r.threats;
         appsEmpty.setVisibility(risky.isEmpty() ? View.VISIBLE : View.GONE);
         int limit = showAllApps ? risky.size() : Math.min(APPS_COLLAPSED, risky.size());
         for (int i = 0; i < limit; i++) {
@@ -385,11 +333,10 @@ public class SecurityActivity extends BaseActivity {
             icon.setImageDrawable(getPackageManager().getDefaultActivityIcon());
         }
         ((TextView) row.findViewById(R.id.appLabel)).setText(app.label);
-        ((TextView) row.findViewById(R.id.appSub)).setText(
-                getString(R.string.sec_app_sub, levelLabel(app.level()), app.packageName));
+        ((TextView) row.findViewById(R.id.appSub)).setText(getString(app.summaryRes, app.summaryArgs));
         int color = appColor(app.level());
         TextView pill = row.findViewById(R.id.appScore);
-        pill.setText(formatNumber(app.score()));
+        pill.setText(levelLabel(app.level()));
         pill.setTextColor(color);
         pill.setBackground(tintedPill(color));
 
@@ -439,46 +386,6 @@ public class SecurityActivity extends BaseActivity {
         if (last) row.findViewById(R.id.appDivider).setVisibility(View.GONE);
         appsContainer.addView(row);
         MotionHelper.animateEntrance(row, index);
-    }
-
-    private void updateVirusTotalCard() {
-        boolean hasKey = SecurityStore.hasVirusTotalKey(this);
-        vtButton.setText(hasKey ? R.string.sec_vt_change : R.string.sec_vt_set);
-        if (!hasKey) vtStatus.setVisibility(View.GONE);
-    }
-
-    private void showKeyDialog() {
-        TextInputLayout layout = new TextInputLayout(this);
-        layout.setHint(getString(R.string.sec_vt_dialog_hint));
-        TextInputEditText input = new TextInputEditText(layout.getContext());
-        input.setSingleLine(true);
-        input.setText(SecurityStore.getVirusTotalKey(this));
-        layout.addView(input);
-        FrameLayout holder = new FrameLayout(this);
-        holder.setPadding(dp(20), dp(8), dp(20), 0);
-        holder.addView(layout, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.sec_vt_dialog_title)
-                .setView(holder)
-                .setPositiveButton(R.string.sec_vt_save, (d, w) ->
-                        saveKey(input.getText() == null ? "" : input.getText().toString()))
-                .setNegativeButton(android.R.string.cancel, null);
-        if (SecurityStore.hasVirusTotalKey(this)) {
-            builder.setNeutralButton(R.string.sec_vt_remove, (d, w) -> saveKey(""));
-        }
-        builder.show();
-    }
-
-    private void saveKey(String key) {
-        SecurityStore.setVirusTotalKey(this, key);
-        boolean hasKey = SecurityStore.hasVirusTotalKey(this);
-        updateVirusTotalCard();
-        snack(hasKey ? R.string.sec_vt_saved : R.string.sec_vt_removed);
-        if (hasKey && result != null && !scanner.isVirusTotalRunning()) {
-            vtStarted = true;
-            scanner.checkVirusTotal(result, virusTotalListener);
-        }
     }
 
     private void selectTab(int index) {
@@ -537,6 +444,7 @@ public class SecurityActivity extends BaseActivity {
     private void startLive() {
         if (live || !netTab) return;
         live = true;
+        resortPending = true;
         monitor.reset();
         handler.removeCallbacks(tick);
         handler.post(tick);
@@ -582,21 +490,42 @@ public class SecurityActivity extends BaseActivity {
     }
 
     private void renderRows(NetUsageMonitor.Snapshot snapshot) {
-        List<NetUsageMonitor.Row> rows = new ArrayList<>(snapshot.rows);
-        Comparator<NetUsageMonitor.Row> comparator;
-        if (sortMode == 0) {
-            comparator = (a, b) -> {
-                int c = Long.compare(b.rxBps + b.txBps, a.rxBps + a.txBps);
-                return c != 0 ? c : Long.compare(b.todayBytes, a.todayBytes);
-            };
+        Map<Integer, NetUsageMonitor.Row> byUid = new HashMap<>();
+        for (NetUsageMonitor.Row row : snapshot.rows) byUid.put(row.uid, row);
+        if (resortPending && !snapshot.rows.isEmpty()) {
+            List<NetUsageMonitor.Row> sorted = new ArrayList<>(snapshot.rows);
+            sorted.sort(comparatorFor(sortMode));
+            rowOrder.clear();
+            for (NetUsageMonitor.Row row : sorted) rowOrder.add(row.uid);
+            resortPending = false;
         } else {
-            comparator = (a, b) -> Long.compare(b.todayBytes, a.todayBytes);
+            Set<Integer> known = new HashSet<>(rowOrder);
+            List<NetUsageMonitor.Row> fresh = new ArrayList<>();
+            for (NetUsageMonitor.Row row : snapshot.rows) {
+                if (!known.contains(row.uid)) fresh.add(row);
+            }
+            fresh.sort((a, b) -> Long.compare(b.todayBytes, a.todayBytes));
+            for (NetUsageMonitor.Row row : fresh) rowOrder.add(row.uid);
         }
-        rows.sort(comparator);
+        List<NetUsageMonitor.Row> rows = new ArrayList<>();
+        for (Integer uid : rowOrder) {
+            NetUsageMonitor.Row row = byUid.get(uid);
+            if (row != null) rows.add(row);
+        }
         boolean empty = rows.isEmpty();
         netList.setVisibility(empty ? View.GONE : View.VISIBLE);
         netEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
         adapter.submit(rows);
+    }
+
+    private Comparator<NetUsageMonitor.Row> comparatorFor(int mode) {
+        if (mode == 1) {
+            return (a, b) -> {
+                int c = Long.compare(b.rxBps + b.txBps, a.rxBps + a.txBps);
+                return c != 0 ? c : Long.compare(b.todayBytes, a.todayBytes);
+            };
+        }
+        return (a, b) -> Long.compare(b.todayBytes, a.todayBytes);
     }
 
     private void refreshPermissionCard() {
@@ -678,8 +607,7 @@ public class SecurityActivity extends BaseActivity {
     private String levelLabel(int level) {
         if (level == AppRisk.CRITICAL) return getString(R.string.sec_level_critical);
         if (level == AppRisk.HIGH) return getString(R.string.sec_level_high);
-        if (level == AppRisk.MEDIUM) return getString(R.string.sec_level_medium);
-        return getString(R.string.sec_level_low);
+        return getString(R.string.sec_level_medium);
     }
 
     private GradientDrawable tintedOval(int color) {

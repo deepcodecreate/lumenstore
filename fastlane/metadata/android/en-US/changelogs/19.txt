@@ -1,0 +1,1 @@
+Security shield now lists an app only when a malware database or the stalkerware list identifies it: no more permission based false alarms. Uses Team Cymru's free malware hash registry and Echap's stalkerware indicators, no key needed. The live network list keeps its order while updating.
