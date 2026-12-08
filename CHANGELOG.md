@@ -9,7 +9,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Apps are checked against Team Cymru's free Malware Hash Registry, which combines the results of more than 30 antivirus engines. No account or key is needed, and only file hashes are sent, over WHOIS with a DNS fallback
 - Package names and signing certificates are compared with Echap's public stalkerware indicators list, downloaded from GitHub and cached for a day
 - Removed the optional VirusTotal key and the permission based app analysis
-- The live network list keeps its order while it updates. Rows change in place, new apps are added at the bottom, and the list only re-sorts when you pick Today or Live speed
+- The live network list keeps its order while it updates. Rows change in place, new apps are added at the bottom, and the list sorts by today's usage only when you open the tab. The Today and Live speed switch was removed
 
 ## [0.6.7-beta]
 

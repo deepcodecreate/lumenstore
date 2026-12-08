@@ -889,8 +889,6 @@ This will replace your current app list and repositories with this backup. Conti
     <string name="net_perm_title">Allow usage access</string>
     <string name="net_perm_desc">To see how much data each app uses, turn on usage access for Lumen Store. Total device speed is shown without it.</string>
     <string name="net_perm_button">Allow access</string>
-    <string name="net_sort_speed">Live speed</string>
-    <string name="net_sort_total">Today</string>
     <string name="net_empty">No app traffic yet today</string>
     <string name="net_system">Android system</string>
     <string name="net_removed">Removed apps</string>

@@ -35,7 +35,6 @@ import com.opensourcefinder.app.security.SecurityScanner;
 
 import java.text.NumberFormat;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -60,7 +59,6 @@ public class SecurityActivity extends BaseActivity {
     private boolean showAllApps;
     private boolean netTab;
     private boolean live;
-    private int sortMode;
     private boolean resortPending = true;
     private final List<Integer> rowOrder = new ArrayList<>();
     private ValueAnimator dotAnimator;
@@ -85,7 +83,6 @@ public class SecurityActivity extends BaseActivity {
     private TextView liveUp;
     private TextView todayTotals;
     private View netPermCard;
-    private View netSortContainer;
     private RecyclerView netList;
     private View netEmpty;
 
@@ -121,7 +118,6 @@ public class SecurityActivity extends BaseActivity {
         liveUp = findViewById(R.id.liveUp);
         todayTotals = findViewById(R.id.todayTotals);
         netPermCard = findViewById(R.id.netPermCard);
-        netSortContainer = findViewById(R.id.netSortContainer);
         netList = findViewById(R.id.netList);
         netEmpty = findViewById(R.id.netEmpty);
 
@@ -141,13 +137,6 @@ public class SecurityActivity extends BaseActivity {
 
         SegmentedOptions.bind(findViewById(R.id.segmentContainer),
                 new String[]{getString(R.string.sec_tab_shield), getString(R.string.sec_tab_network)}, 0, this::selectTab);
-        SegmentedOptions.bind(findViewById(R.id.netSortContainer),
-                new String[]{getString(R.string.net_sort_total), getString(R.string.net_sort_speed)}, 0, index -> {
-                    sortMode = index;
-                    resortPending = true;
-                    if (lastSnapshot != null) renderRows(lastSnapshot);
-                });
-
         scanButton.setOnClickListener(v -> {
             AppPreferences.performHaptic(v);
             startScan();
@@ -478,12 +467,10 @@ public class SecurityActivity extends BaseActivity {
             todayTotals.setText(getString(R.string.net_today,
                     Formatter.formatShortFileSize(this, snapshot.todayRx),
                     Formatter.formatShortFileSize(this, snapshot.todayTx)));
-            netSortContainer.setVisibility(View.VISIBLE);
             lastSnapshot = snapshot;
             renderRows(snapshot);
         } else {
             todayTotals.setVisibility(View.GONE);
-            netSortContainer.setVisibility(View.GONE);
             netList.setVisibility(View.GONE);
             netEmpty.setVisibility(View.GONE);
         }
@@ -494,7 +481,7 @@ public class SecurityActivity extends BaseActivity {
         for (NetUsageMonitor.Row row : snapshot.rows) byUid.put(row.uid, row);
         if (resortPending && !snapshot.rows.isEmpty()) {
             List<NetUsageMonitor.Row> sorted = new ArrayList<>(snapshot.rows);
-            sorted.sort(comparatorFor(sortMode));
+            sorted.sort((a, b) -> Long.compare(b.todayBytes, a.todayBytes));
             rowOrder.clear();
             for (NetUsageMonitor.Row row : sorted) rowOrder.add(row.uid);
             resortPending = false;
@@ -516,16 +503,6 @@ public class SecurityActivity extends BaseActivity {
         netList.setVisibility(empty ? View.GONE : View.VISIBLE);
         netEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
         adapter.submit(rows);
-    }
-
-    private Comparator<NetUsageMonitor.Row> comparatorFor(int mode) {
-        if (mode == 1) {
-            return (a, b) -> {
-                int c = Long.compare(b.rxBps + b.txBps, a.rxBps + a.txBps);
-                return c != 0 ? c : Long.compare(b.todayBytes, a.todayBytes);
-            };
-        }
-        return (a, b) -> Long.compare(b.todayBytes, a.todayBytes);
     }
 
     private void refreshPermissionCard() {

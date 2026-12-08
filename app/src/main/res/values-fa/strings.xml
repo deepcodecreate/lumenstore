@@ -888,8 +888,6 @@
     <string name="net_perm_title">اجازهٔ دسترسی به مصرف</string>
     <string name="net_perm_desc">برای دیدن مصرف داده‌ی هر برنامه، دسترسی به مصرف را برای Lumen Store روشن کن. سرعت کل دستگاه بدون آن هم نشان داده می‌شود.</string>
     <string name="net_perm_button">اجازه دادن</string>
-    <string name="net_sort_speed">سرعت زنده</string>
-    <string name="net_sort_total">امروز</string>
     <string name="net_empty">امروز هنوز ترافیکی از برنامه‌ها ثبت نشده</string>
     <string name="net_system">سیستم اندروید</string>
     <string name="net_removed">برنامه‌های حذف‌شده</string>
