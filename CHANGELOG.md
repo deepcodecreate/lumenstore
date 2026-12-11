@@ -2,6 +2,14 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.9-beta]
+
+### Changed
+- Explore opens instantly from the saved catalog even when it is older than six hours. It refreshes quietly in the background and the new catalog is used the next time, instead of making you wait for a full download
+- F-Droid and IzzyOnDroid indexes are downloaded as the compressed index-v1.jar archive, which is several times smaller than the plain JSON, with the plain file as a fallback. A mirror that times out no longer stops the other mirrors from being tried
+- The Lumen index is served from the saved copy immediately and refreshed in the background. When there is no saved copy, GitHub and the jsDelivr mirror are queried at the same time and the first answer wins
+- The security scan screen has a new loading state: a live progress ring with a glowing head and a radar sweep, a step by step checklist, and the results appear with an animation when the scan finishes. The empty cards no longer show while scanning
+
 ## [0.6.8-beta]
 
 ### Changed

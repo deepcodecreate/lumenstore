@@ -908,4 +908,5 @@ This will replace your current app list and repositories with this backup. Conti
     <string name="sec_e_cymru_listed">Malware registry: this file is listed as malicious</string>
     <string name="sec_e_stalk_cert">Stalkerware list: signed with the certificate of %1$s</string>
     <string name="sec_e_stalk_package">Stalkerware list: the package name belongs to %1$s</string>
+    <string name="sec_step_apps">Reading installed apps</string>
 </resources>

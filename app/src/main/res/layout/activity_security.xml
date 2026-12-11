@@ -82,26 +82,12 @@
                             android:textAlignment="center"
                             android:textAppearance="?attr/textAppearanceBodySmall"
                             android:textColor="?attr/colorOnSurfaceVariant" />
-                        <com.google.android.material.progressindicator.LinearProgressIndicator
-                            android:id="@+id/scanProgress"
-                            style="@style/Widget.App.LinearProgress"
-                            android:layout_width="match_parent"
+                        <LinearLayout
+                            android:id="@+id/stageList"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="14dp"
-                            android:indeterminate="false"
-                            android:max="100"
-                            android:visibility="gone" />
-                        <TextView
-                            android:id="@+id/scanStage"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:ellipsize="end"
-                            android:gravity="center"
-                            android:maxLines="1"
-                            android:textAlignment="center"
-                            android:textAppearance="?attr/textAppearanceBodySmall"
-                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:orientation="vertical"
                             android:visibility="gone" />
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/scanButton"
@@ -114,6 +100,12 @@
                             app:cornerRadius="24dp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
+                <LinearLayout
+                    android:id="@+id/resultsGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
                 <LinearLayout
                     android:id="@+id/statsRow"
                     android:layout_width="match_parent"
@@ -322,6 +314,7 @@
                         android:textAppearance="?attr/textAppearanceBodySmall"
                         android:textColor="?attr/colorOnSurfaceVariant" />
                 </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
         <LinearLayout

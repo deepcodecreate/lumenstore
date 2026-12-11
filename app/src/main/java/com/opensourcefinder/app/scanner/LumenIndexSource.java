@@ -34,6 +34,12 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Arrays;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class LumenIndexSource {
     private static final String MIRROR_URL = "https://cdn.jsdelivr.net/gh/deepcodecreate/lumenrepo@main/index-v2.json";
@@ -41,72 +47,94 @@ public final class LumenIndexSource {
     private static final long FRESH_MS = 45_000L;
     private static final int MAX_BYTES = 24 * 1024 * 1024;
     private static final Object LOCK = new Object();
+    private static final AtomicBoolean REFRESHING = new AtomicBoolean(false);
 
-    private static byte[] current;
-    private static String currentEtag;
-    private static long checkedAt;
+    private static volatile byte[] current;
+    private static volatile long checkedAt;
 
     private LumenIndexSource() {}
 
-    private static final class Fetched {
-        final byte[] body;
-        final String etag;
-        final boolean notModified;
-
-        Fetched(byte[] body, String etag, boolean notModified) {
-            this.body = body;
-            this.etag = etag;
-            this.notModified = notModified;
+    public static byte[] load(Context context, boolean force) throws IOException {
+        long now = System.currentTimeMillis();
+        byte[] data = current;
+        if (!force && data != null && now - checkedAt < FRESH_MS) return data;
+        if (data == null) {
+            synchronized (LOCK) {
+                if (current == null) current = readOfflineCopy(context);
+                data = current;
+            }
         }
+        if (!force && data != null) {
+            refreshInBackground(context);
+            return data;
+        }
+        return fetchNow(context, data);
     }
 
-    public static byte[] load(Context context, boolean force) throws IOException {
-        synchronized (LOCK) {
-            long now = System.currentTimeMillis();
-            if (!force && current != null && now - checkedAt < FRESH_MS) return current;
-            if (current == null) {
-                current = readOfflineCopy(context);
-                currentEtag = null;
+    private static void refreshInBackground(Context context) {
+        if (!REFRESHING.compareAndSet(false, true)) return;
+        checkedAt = System.currentTimeMillis();
+        final Context app = context.getApplicationContext();
+        Thread worker = new Thread(() -> {
+            try {
+                fetchNow(app, current);
+            } catch (Exception ignored) {
+            } finally {
+                REFRESHING.set(false);
             }
-            String primary = FdroidIndexManager.LUMEN_INDEX_URL;
-            String[] urls = {primary + "?cb=" + (now / 60_000L), MIRROR_URL};
+        }, "lumen-index-refresh");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private static byte[] fetchNow(Context context, byte[] fallback) throws IOException {
+        String primary = FdroidIndexManager.LUMEN_INDEX_URL + "?cb=" + (System.currentTimeMillis() / 60_000L);
+        String[] urls = {primary, MIRROR_URL};
+        ExecutorService pool = Executors.newFixedThreadPool(urls.length);
+        ExecutorCompletionService<byte[]> completion = new ExecutorCompletionService<>(pool);
+        try {
+            for (String url : urls) completion.submit(() -> fetch(url));
             IOException last = null;
             for (int i = 0; i < urls.length; i++) {
+                Future<byte[]> done = completion.take();
                 try {
-                    boolean isPrimary = i == 0;
-                    String etag = !force && isPrimary && current != null ? currentEtag : null;
-                    Fetched fetched = fetch(urls[i], etag);
-                    if (fetched.notModified && current != null) {
-                        checkedAt = System.currentTimeMillis();
-                        return current;
-                    }
-                    if (fetched.body == null) continue;
-                    boolean changed = current == null || !Arrays.equals(current, fetched.body);
-                    current = fetched.body;
-                    currentEtag = isPrimary ? fetched.etag : null;
-                    checkedAt = System.currentTimeMillis();
-                    if (changed) writeOfflineCopy(context, fetched.body);
-                    return current;
-                } catch (IOException e) {
-                    last = e;
+                    byte[] body = done.get();
+                    store(context, body);
+                    return body;
+                } catch (ExecutionException e) {
+                    Throwable cause = e.getCause();
+                    last = cause instanceof IOException ? (IOException) cause : new IOException(cause);
                 }
             }
-            if (current != null) return current;
+            if (fallback != null) return fallback;
             throw last != null ? last : new IOException("Lumen index unavailable");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            if (fallback != null) return fallback;
+            throw new java.io.InterruptedIOException("Lumen index load interrupted");
+        } finally {
+            pool.shutdownNow();
         }
     }
 
-    private static Fetched fetch(String url, String etag) throws IOException {
+    private static void store(Context context, byte[] body) {
+        synchronized (LOCK) {
+            boolean changed = current == null || !Arrays.equals(current, body);
+            current = body;
+            checkedAt = System.currentTimeMillis();
+            if (changed) writeOfflineCopy(context, body);
+        }
+    }
+
+    private static byte[] fetch(String url) throws IOException {
         HttpURLConnection connection = HttpClients.open(new URL(url));
         connection.setConnectTimeout(8000);
         connection.setReadTimeout(20000);
         connection.setUseCaches(false);
         connection.setRequestProperty("User-Agent", "OpenSourceFinder/1.0");
         connection.setRequestProperty("Accept", "application/json");
-        if (etag != null) connection.setRequestProperty("If-None-Match", etag);
         try {
             int code = connection.getResponseCode();
-            if (code == HttpURLConnection.HTTP_NOT_MODIFIED) return new Fetched(null, etag, true);
             if (code != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + code);
             long length = connection.getContentLengthLong();
             if (length > MAX_BYTES) throw new IOException("Lumen index is too large");
@@ -120,7 +148,7 @@ public final class LumenIndexSource {
                 }
                 byte[] body = out.toByteArray();
                 if (!looksLikeIndex(body)) throw new IOException("Invalid Lumen index");
-                return new Fetched(body, connection.getHeaderField("ETag"), false);
+                return body;
             }
         } finally {
             connection.disconnect();

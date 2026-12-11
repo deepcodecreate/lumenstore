@@ -1,5 +1,6 @@
 package com.opensourcefinder.app.ui;
 
+import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -25,7 +26,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.color.MaterialColors;
-import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.snackbar.Snackbar;
 import com.opensourcefinder.app.R;
 import com.opensourcefinder.app.security.AppRisk;
@@ -44,6 +44,15 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class SecurityActivity extends BaseActivity {
+    private static final int STAGE_COUNT = 5;
+    private static final int STAGE_PENDING = 0;
+    private static final int STAGE_ACTIVE = 1;
+    private static final int STAGE_DONE = 2;
+    private static final int STAGE_DONE_NONE = -1;
+    private static final int[] STAGE_LABELS = {
+            R.string.sec_stage_device, R.string.sec_step_apps, R.string.sec_stage_online,
+            R.string.sec_stage_feed, R.string.sec_stage_exploits
+    };
     private static final int APPS_COLLAPSED = 6;
     private static final long TICK_MS = 1200L;
 
@@ -68,8 +77,11 @@ public class SecurityActivity extends BaseActivity {
     private ShieldGaugeView gauge;
     private TextView statusTitle;
     private TextView statusSub;
-    private LinearProgressIndicator scanProgress;
-    private TextView scanStage;
+    private LinearLayout stageList;
+    private View resultsGroup;
+    private final int[] stageStates = new int[STAGE_COUNT];
+    private final ObjectAnimator[] stageSpinners = new ObjectAnimator[STAGE_COUNT];
+    private final View[] stageRows = new View[STAGE_COUNT];
     private MaterialButton scanButton;
     private TextView statApps;
     private TextView statIssues;
@@ -103,8 +115,8 @@ public class SecurityActivity extends BaseActivity {
         gauge = findViewById(R.id.gauge);
         statusTitle = findViewById(R.id.statusTitle);
         statusSub = findViewById(R.id.statusSub);
-        scanProgress = findViewById(R.id.scanProgress);
-        scanStage = findViewById(R.id.scanStage);
+        stageList = findViewById(R.id.stageList);
+        resultsGroup = findViewById(R.id.resultsGroup);
         scanButton = findViewById(R.id.scanButton);
         statApps = findViewById(R.id.statApps);
         statIssues = findViewById(R.id.statIssues);
@@ -152,16 +164,14 @@ public class SecurityActivity extends BaseActivity {
         });
         MotionHelper.attachPressScale(scanButton);
 
+        buildStageList();
         MotionHelper.animateEntrance(findViewById(R.id.heroCard), 0);
-        MotionHelper.animateEntrance(findViewById(R.id.statsRow), 1);
-        MotionHelper.animateEntrance(findViewById(R.id.deviceCard), 2);
-        MotionHelper.animateEntrance(findViewById(R.id.appsCard), 3);
-        MotionHelper.animateEntrance(findViewById(R.id.noteCard), 4);
 
         SecurityScanner.Result cached = SecurityScanner.lastFresh();
         if (cached != null) {
             result = cached;
             finishScanUi();
+            revealResults();
             render(cached, true);
         } else {
             startScan();
@@ -183,6 +193,7 @@ public class SecurityActivity extends BaseActivity {
 
     @Override protected void onDestroy() {
         stopLive();
+        stopStageSpinners();
         scanner.cancel();
         netExecutor.shutdownNow();
         handler.removeCallbacksAndMessages(null);
@@ -196,21 +207,24 @@ public class SecurityActivity extends BaseActivity {
         statusTitle.setText(R.string.sec_status_scanning);
         statusTitle.setTextColor(MaterialColors.getColor(statusTitle, com.google.android.material.R.attr.colorOnSurface));
         statusSub.setText(R.string.sec_sub_scanning);
-        scanButton.setEnabled(false);
-        scanButton.setText(R.string.sec_scanning);
-        scanProgress.setVisibility(View.VISIBLE);
-        scanProgress.setProgressCompat(0, false);
-        scanStage.setVisibility(View.VISIBLE);
-        scanStage.setText(R.string.sec_stage_device);
+        resultsGroup.setVisibility(View.GONE);
+        scanButton.setVisibility(View.GONE);
+        stageList.setVisibility(View.VISIBLE);
+        stageList.setAlpha(0f);
+        stageList.animate().alpha(1f).setDuration(MotionHelper.getDuration(this, 200, 320)).start();
+        gauge.setScanProgress(0);
+        setStageStates(STAGE_DONE_NONE);
         scanner.start(new SecurityScanner.Listener() {
             @Override public void onProgress(int percent, int stage, String detail) {
-                scanProgress.setProgressCompat(percent, true);
-                scanStage.setText(stageText(stage, detail));
+                gauge.setScanProgress(percent);
+                setStageStates(stage);
+                statusSub.setText(stageText(stage, detail));
             }
 
             @Override public void onFinished(SecurityScanner.Result r) {
                 result = r;
                 finishScanUi();
+                revealResults();
                 render(r, true);
             }
 
@@ -234,10 +248,102 @@ public class SecurityActivity extends BaseActivity {
 
     private void finishScanUi() {
         gauge.setScanning(false);
+        stopStageSpinners();
+        stageList.setVisibility(View.GONE);
         scanButton.setEnabled(true);
         scanButton.setText(R.string.sec_scan_again);
-        scanProgress.setVisibility(View.GONE);
-        scanStage.setVisibility(View.GONE);
+        scanButton.setVisibility(View.VISIBLE);
+    }
+
+    private void revealResults() {
+        resultsGroup.setVisibility(View.VISIBLE);
+        int count = resultsGroup.getChildCount();
+        for (int i = 0; i < count; i++) {
+            MotionHelper.animateEntrance(resultsGroup.getChildAt(i), i);
+        }
+    }
+
+    private void buildStageList() {
+        stageList.removeAllViews();
+        for (int i = 0; i < STAGE_COUNT; i++) {
+            View row = getLayoutInflater().inflate(R.layout.item_security_stage, stageList, false);
+            ((TextView) row.findViewById(R.id.stageLabel)).setText(STAGE_LABELS[i]);
+            stageRows[i] = row;
+            stageStates[i] = -1;
+            stageList.addView(row);
+        }
+        setStageStates(STAGE_DONE_NONE);
+    }
+
+    private void setStageStates(int active) {
+        for (int i = 0; i < STAGE_COUNT; i++) {
+            int state = active == STAGE_DONE_NONE ? STAGE_PENDING
+                    : i < active ? STAGE_DONE : i == active ? STAGE_ACTIVE : STAGE_PENDING;
+            if (active == STAGE_DONE_NONE && i == 0) state = STAGE_ACTIVE;
+            applyStageState(i, state);
+        }
+    }
+
+    private void applyStageState(int index, int state) {
+        if (stageStates[index] == state) return;
+        int previous = stageStates[index];
+        stageStates[index] = state;
+        View row = stageRows[index];
+        ImageView icon = row.findViewById(R.id.stageIcon);
+        TextView label = row.findViewById(R.id.stageLabel);
+        if (stageSpinners[index] != null) {
+            stageSpinners[index].cancel();
+            stageSpinners[index] = null;
+        }
+        icon.animate().cancel();
+        icon.setRotation(0f);
+        icon.setScaleX(1f);
+        icon.setScaleY(1f);
+        int primary = MaterialColors.getColor(row, androidx.appcompat.R.attr.colorPrimary);
+        int onSurface = MaterialColors.getColor(row, com.google.android.material.R.attr.colorOnSurface);
+        int variant = MaterialColors.getColor(row, com.google.android.material.R.attr.colorOnSurfaceVariant);
+        if (state == STAGE_PENDING) {
+            icon.setImageResource(R.drawable.bg_stage_dot);
+            icon.setImageTintList(null);
+            icon.setAlpha(0.6f);
+            label.setTextColor(variant);
+            label.setAlpha(0.6f);
+        } else if (state == STAGE_ACTIVE) {
+            icon.setImageResource(TablerIconRes.get(this, "ic_refresh"));
+            icon.setImageTintList(ColorStateList.valueOf(primary));
+            icon.setAlpha(1f);
+            label.setTextColor(onSurface);
+            label.setAlpha(1f);
+            if (!AppPreferences.isReduceMotion(this)) {
+                ObjectAnimator spinner = ObjectAnimator.ofFloat(icon, View.ROTATION, 0f, 360f);
+                spinner.setDuration(900);
+                spinner.setInterpolator(new android.view.animation.LinearInterpolator());
+                spinner.setRepeatCount(ValueAnimator.INFINITE);
+                spinner.start();
+                stageSpinners[index] = spinner;
+            }
+        } else {
+            icon.setImageResource(TablerIconRes.get(this, "ic_circle_check"));
+            icon.setImageTintList(ColorStateList.valueOf(primary));
+            icon.setAlpha(1f);
+            label.setTextColor(variant);
+            label.setAlpha(0.9f);
+            if (previous != -1 && !AppPreferences.isReduceMotion(this)) {
+                icon.setScaleX(0.4f);
+                icon.setScaleY(0.4f);
+                icon.animate().scaleX(1f).scaleY(1f).setDuration(260)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f)).start();
+            }
+        }
+    }
+
+    private void stopStageSpinners() {
+        for (int i = 0; i < STAGE_COUNT; i++) {
+            if (stageSpinners[i] != null) {
+                stageSpinners[i].cancel();
+                stageSpinners[i] = null;
+            }
+        }
     }
 
     private void render(SecurityScanner.Result r, boolean animate) {

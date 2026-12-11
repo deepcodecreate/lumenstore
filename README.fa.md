@@ -145,8 +145,8 @@ keyPassword=YOUR_KEY_PASSWORD
 </div>
 
 ```bash
-git tag v0.6.8-beta
-git push origin v0.6.8-beta
+git tag v0.6.9-beta
+git push origin v0.6.9-beta
 ```
 
 <div dir="rtl">

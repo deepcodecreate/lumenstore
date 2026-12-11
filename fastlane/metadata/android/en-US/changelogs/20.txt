@@ -1,0 +1,1 @@
+Explore and the Lumen index now open instantly from saved data and refresh in the background. F-Droid and IzzyOnDroid indexes download as a much smaller compressed archive. New security scan loading screen with a live progress ring and a step checklist.

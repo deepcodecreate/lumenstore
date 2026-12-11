@@ -43,6 +43,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -90,6 +91,7 @@ public class FdroidIndexManager {
     private static final long INDEX_RECHECK_MS = 15L * 60L * 1000L;
     private static final Object EXPLORE_CACHE_LOCK = new Object();
     private static final Object INDEX_DOWNLOAD_LOCK = new Object();
+    private static final java.util.concurrent.atomic.AtomicBoolean BACKGROUND_REBUILD = new java.util.concurrent.atomic.AtomicBoolean(false);
     private static volatile List<ExploreApp> exploreCatalogCache;
     private static volatile long exploreCatalogCachedAt;
     private final Context context;
@@ -522,7 +524,9 @@ public class FdroidIndexManager {
             Integer rank = popularRank.get(app.getPackageName());
             app.setPopularRank(rank == null ? Integer.MAX_VALUE : rank);
         }
-        if (!catalog.isEmpty()) {
+        List<ExploreApp> previous = exploreCatalogCache;
+        boolean shrunk = previous != null && catalog.size() < previous.size() * 8 / 10;
+        if (!catalog.isEmpty() && !shrunk) {
             synchronized (EXPLORE_CACHE_LOCK) {
                 exploreCatalogCache = new ArrayList<>(catalog.size());
                 for (ExploreApp app : catalog) exploreCatalogCache.add(app.copy());
@@ -545,15 +549,21 @@ public class FdroidIndexManager {
 
     private List<ExploreApp> getCachedExploreCatalog(Set<String> installedPackages) {
         List<ExploreApp> cached = exploreCatalogCache;
-        if (cached == null || System.currentTimeMillis() - exploreCatalogCachedAt > EXPLORE_CACHE_TTL_MS) {
+        long cachedAt = exploreCatalogCachedAt;
+        if (cached == null) {
+            File stored = new File(context.getFilesDir(), EXPLORE_PARSED_CACHE_FILE);
             cached = readParsedExploreCache();
             if (cached != null && !cached.isEmpty()) {
+                cachedAt = stored.lastModified();
                 synchronized (EXPLORE_CACHE_LOCK) {
                     exploreCatalogCache = new ArrayList<>(cached.size());
                     for (ExploreApp app : cached) exploreCatalogCache.add(app.copy());
-                    exploreCatalogCachedAt = System.currentTimeMillis();
+                    exploreCatalogCachedAt = cachedAt;
                 }
             }
+        }
+        if (cached != null && !cached.isEmpty() && System.currentTimeMillis() - cachedAt > EXPLORE_CACHE_TTL_MS) {
+            refreshExploreInBackground();
         }
         if (cached == null || cached.isEmpty()) return null;
         Set<String> installed = installedPackages == null
@@ -569,10 +579,25 @@ public class FdroidIndexManager {
         return result;
     }
 
+    private void refreshExploreInBackground() {
+        if (!BACKGROUND_REBUILD.compareAndSet(false, true)) return;
+        Thread worker = new Thread(() -> {
+            try {
+                synchronized (CATALOG_BUILD_LOCK) {
+                    buildExploreCatalog(new HashSet<>(), null);
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                BACKGROUND_REBUILD.set(false);
+            }
+        }, "explore-refresh");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
     private List<ExploreApp> readParsedExploreCache() {
         File file = new File(context.getFilesDir(), EXPLORE_PARSED_CACHE_FILE);
-        if (!file.isFile() || file.length() <= 0
-                || System.currentTimeMillis() - file.lastModified() > EXPLORE_CACHE_TTL_MS) return null;
+        if (!file.isFile() || file.length() <= 0) return null;
         try (InputStreamReader reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
             Type type = new TypeToken<List<ExploreApp>>(){}.getType();
             List<ExploreApp> result = new Gson().fromJson(reader, type);
@@ -645,9 +670,27 @@ public class FdroidIndexManager {
         Exception last = null;
         for (String candidate : mirrorCandidates(indexUrl)) {
             if (stopRequested()) throw new java.io.InterruptedIOException("index download stopped");
+            String archive = archiveUrl(candidate);
+            boolean unreachable = false;
+            if (archive != null) {
+                try {
+                    downloadFrom(archive, file, indexUrl, cacheKey, forceRefresh, dlProgress, true);
+                    return;
+                } catch (java.net.SocketTimeoutException | java.net.ConnectException | java.net.UnknownHostException e) {
+                    last = e;
+                    unreachable = true;
+                } catch (java.io.InterruptedIOException e) {
+                    throw e;
+                } catch (Exception e) {
+                    last = e;
+                }
+            }
+            if (unreachable) continue;
             try {
-                downloadFrom(candidate, file, indexUrl, cacheKey, forceRefresh, dlProgress);
+                downloadFrom(candidate, file, indexUrl, cacheKey, forceRefresh, dlProgress, false);
                 return;
+            } catch (java.net.SocketTimeoutException e) {
+                last = e;
             } catch (java.io.InterruptedIOException e) {
                 throw e;
             } catch (Exception e) {
@@ -659,6 +702,32 @@ public class FdroidIndexManager {
             return;
         }
         throw last != null ? last : new IllegalStateException("F-Droid index unavailable");
+    }
+
+    private static String archiveUrl(String url) {
+        String suffix = "/index-v1.json";
+        if (!url.endsWith(suffix)) return null;
+        return url.substring(0, url.length() - suffix.length()) + "/index-v1.jar";
+    }
+
+    private static final class CountingInputStream extends java.io.FilterInputStream {
+        long count;
+
+        CountingInputStream(InputStream in) {
+            super(in);
+        }
+
+        @Override public int read() throws java.io.IOException {
+            int value = super.read();
+            if (value != -1) count++;
+            return value;
+        }
+
+        @Override public int read(byte[] buffer, int offset, int length) throws java.io.IOException {
+            int read = super.read(buffer, offset, length);
+            if (read > 0) count += read;
+            return read;
+        }
     }
 
     private static List<String> mirrorCandidates(String indexUrl) {
@@ -682,7 +751,7 @@ public class FdroidIndexManager {
         return urls;
     }
 
-    private void downloadFrom(String fetchUrl, File file, String indexUrl, String cacheKey, boolean forceRefresh, DownloadProgress dlProgress) throws Exception {
+    private void downloadFrom(String fetchUrl, File file, String indexUrl, String cacheKey, boolean forceRefresh, DownloadProgress dlProgress, boolean archive) throws Exception {
         synchronized (file.getAbsolutePath().intern()) {
             if (stopRequested()) throw new java.io.InterruptedIOException("index download stopped");
             if (file.exists() && !isHealthyIndexFile(file)) {
@@ -703,9 +772,9 @@ public class FdroidIndexManager {
             connection.setRequestProperty("User-Agent", "OpenSourceFinder/1.0");
             connection.setUseCaches(false);
             if (!forceRefresh && file.exists()) {
-                String etag = prefs.getString("etag", null);
+                String etag = prefs.getString(archive ? "etag_jar" : "etag", null);
                 if (etag != null) connection.setRequestProperty("If-None-Match", etag);
-                String modified = prefs.getString("last_modified", null);
+                String modified = prefs.getString(archive ? "last_modified_jar" : "last_modified", null);
                 if (modified != null) connection.setRequestProperty("If-Modified-Since", modified);
             }
             int code = connection.getResponseCode();
@@ -717,6 +786,7 @@ public class FdroidIndexManager {
             }
             if (code != HttpURLConnection.HTTP_OK) {
                 connection.disconnect();
+                if (archive) throw new IllegalStateException("F-Droid archive HTTP " + code);
                 if (file.exists() && isHealthyIndexFile(file)) {
                     if (dlProgress != null) dlProgress.onPercent(100);
                     return;
@@ -733,18 +803,34 @@ public class FdroidIndexManager {
             if (temp.exists()) temp.delete();
             String newEtag = connection.getHeaderField("ETag");
             String newModified = connection.getHeaderField("Last-Modified");
-            try (InputStream in = new BufferedInputStream(connection.getInputStream());
+            long written = 0;
+            try (CountingInputStream raw = new CountingInputStream(new BufferedInputStream(connection.getInputStream()));
                  FileOutputStream out = new FileOutputStream(temp)) {
+                InputStream in = raw;
+                if (archive) {
+                    java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(raw);
+                    java.util.zip.ZipEntry entry;
+                    boolean found = false;
+                    while ((entry = zip.getNextEntry()) != null) {
+                        if ("index-v1.json".equals(entry.getName())) {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found) throw new IllegalStateException("index-v1.json missing from archive");
+                    in = zip;
+                }
                 byte[] buffer = new byte[65536];
                 int read;
                 int last = -1;
                 while ((read = in.read(buffer)) != -1) {
                     if (stopRequested()) throw new java.io.InterruptedIOException("index download stopped");
-                    done += read;
-                    if (done > MAX_INDEX_BYTES) {
+                    written += read;
+                    if (written > MAX_INDEX_BYTES) {
                         throw new IllegalStateException("F-Droid index is too large");
                     }
                     out.write(buffer, 0, read);
+                    done = archive ? raw.count : written;
                     if (dlProgress != null && total > 0) {
                         int p = (int) Math.min(100, done * 100 / total);
                         if (p != last) { last = p; dlProgress.onPercent(p); }
@@ -756,7 +842,7 @@ public class FdroidIndexManager {
             } finally {
                 connection.disconnect();
             }
-            if (temp.length() == 0 || (total > 0 && done < total) || !isHealthyIndexFile(temp)) {
+            if (temp.length() == 0 || (!archive && total > 0 && done < total) || !isHealthyIndexFile(temp)) {
                 temp.delete();
                 if (file.exists() && isHealthyIndexFile(file)) {
                     if (dlProgress != null) dlProgress.onPercent(100);
@@ -769,8 +855,8 @@ public class FdroidIndexManager {
                 if (!temp.renameTo(file)) throw new IllegalStateException("Cannot store index");
             }
             android.content.SharedPreferences.Editor ed = prefs.edit();
-            if (newEtag != null) ed.putString("etag", newEtag);
-            if (newModified != null) ed.putString("last_modified", newModified);
+            if (newEtag != null) ed.putString(archive ? "etag_jar" : "etag", newEtag);
+            if (newModified != null) ed.putString(archive ? "last_modified_jar" : "last_modified", newModified);
             ed.putLong("checked_at", System.currentTimeMillis());
             ed.apply();
             if (dlProgress != null) dlProgress.onPercent(100);

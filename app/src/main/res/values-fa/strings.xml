@@ -907,4 +907,5 @@
     <string name="sec_e_cymru_listed">رجیستری بدافزار: این فایل مخرب ثبت شده</string>
     <string name="sec_e_stalk_cert">فهرست استالکروِر: با گواهی %1$s امضا شده</string>
     <string name="sec_e_stalk_package">فهرست استالکروِر: نام بسته متعلق به %1$s است</string>
+    <string name="sec_step_apps">خواندن برنامه‌های نصب‌شده</string>
 </resources>
