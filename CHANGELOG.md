@@ -2,6 +2,15 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.0-beta]
+
+### Added
+- App detail pages now show a rounded download count. GitHub and Lumen apps use the real download counters of their release APK files, and IzzyOnDroid apps use IzzyOnDroid's public yearly download statistics. The number is rounded to one significant figure, so 115 shows as 100 and 151 as 200. F-Droid publishes no usable per-app counts, so nothing is shown when no other source has them
+
+### Changed
+- Detail pages stay on a loading screen until their data has arrived, then the sections appear together with an animation, so the layout no longer jumps while information loads
+- The security scan loading screen no longer draws the radar sweep and the ring around the percentage. The score ring now appears when the scan finishes
+
 ## [0.6.9-beta]
 
 ### Changed

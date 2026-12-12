@@ -98,6 +98,15 @@ public class ExploreDetailActivity extends BaseActivity {
     private boolean actionsAnimEnabled;
     private boolean actionsTransitionPending;
     private boolean antiFeaturesAnimated;
+    private long downloadCount;
+    private String downloadSource;
+    private int pendingLoads;
+    private boolean gateActive;
+    private boolean contentRevealed;
+    private final ExecutorService statsExecutor = Executors.newSingleThreadExecutor();
+    private final android.os.Handler gateHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable revealRunnable = this::revealContent;
+    private final Runnable overlayRunnable = this::showLoadingOverlay;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         ThemeManager.apply(this);
@@ -165,20 +174,126 @@ public class ExploreDetailActivity extends BaseActivity {
             loadFullFdroidDetails();
         }
         loadGithubReleases();
+        loadDownloadCount();
+        bindDownloads();
         animateDetailEntrance();
     }
 
     private void animateDetailEntrance() {
         View root = findViewById(R.id.exploreDetailContentRoot);
-        if (root instanceof android.view.ViewGroup) {
-            android.view.ViewGroup group = (android.view.ViewGroup) root;
-            int index = 0;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                View child = group.getChildAt(i);
-                if (child.getVisibility() != View.VISIBLE) continue;
-                MotionHelper.animateEntrance(child, index++);
+        if (!(root instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup group = (android.view.ViewGroup) root;
+        View header = findViewById(R.id.exploreDetailHeader);
+        gateActive = pendingLoads > 0;
+        int index = 0;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (gateActive && child != header) {
+                child.setAlpha(0f);
+                continue;
+            }
+            if (child.getVisibility() != View.VISIBLE) continue;
+            MotionHelper.animateEntrance(child, index++);
+        }
+        if (gateActive) {
+            gateHandler.postDelayed(overlayRunnable, 350L);
+            gateHandler.postDelayed(revealRunnable, 9000L);
+        }
+    }
+
+    private void beginLoad() {
+        pendingLoads++;
+    }
+
+    private void finishLoad() {
+        if (pendingLoads > 0) pendingLoads--;
+        if (pendingLoads == 0 && gateActive) revealContent();
+    }
+
+    private void showLoadingOverlay() {
+        if (contentRevealed || isFinishing() || isDestroyed()) return;
+        View overlay = findViewById(R.id.exploreDetailLoading);
+        if (overlay == null) return;
+        overlay.setAlpha(0f);
+        overlay.setVisibility(View.VISIBLE);
+        overlay.animate().alpha(1f).setDuration(MotionHelper.getDuration(this, 180, 260)).start();
+    }
+
+    private void revealContent() {
+        if (contentRevealed || isFinishing() || isDestroyed()) return;
+        contentRevealed = true;
+        gateHandler.removeCallbacks(revealRunnable);
+        gateHandler.removeCallbacks(overlayRunnable);
+        final View overlay = findViewById(R.id.exploreDetailLoading);
+        if (overlay != null) {
+            if (overlay.getVisibility() == View.VISIBLE) {
+                overlay.animate().cancel();
+                overlay.animate().alpha(0f).setDuration(MotionHelper.getDuration(this, 160, 240))
+                        .withEndAction(() -> overlay.setVisibility(View.GONE)).start();
+            } else {
+                overlay.setVisibility(View.GONE);
             }
         }
+        if (!gateActive) return;
+        View root = findViewById(R.id.exploreDetailContentRoot);
+        if (!(root instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup group = (android.view.ViewGroup) root;
+        View header = findViewById(R.id.exploreDetailHeader);
+        boolean reduced = AppPreferences.isReduceMotion(this);
+        int index = 0;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child == header) continue;
+            if (child.getVisibility() == View.VISIBLE && !reduced) {
+                MotionHelper.animateEntrance(child, index++);
+            } else {
+                child.setAlpha(1f);
+            }
+        }
+    }
+
+    private void bindDownloads() {
+        View row = findViewById(R.id.exploreDetailDownloadsRow);
+        TextView text = findViewById(R.id.exploreDetailDownloads);
+        if (row == null || text == null) return;
+        if (downloadCount <= 0L || downloadSource == null) {
+            row.setVisibility(View.GONE);
+            return;
+        }
+        String value = DownloadCountFormat.format(this, downloadCount);
+        text.setText(getString("github".equals(downloadSource)
+                ? R.string.detail_downloads_github : R.string.detail_downloads_izzy, value));
+        row.setVisibility(View.VISIBLE);
+    }
+
+    private void applyGithubDownloads(long total) {
+        if (total <= 0L || isFinishing() || isDestroyed()) return;
+        downloadCount = total;
+        downloadSource = "github";
+        bindDownloads();
+    }
+
+    private void loadDownloadCount() {
+        if (app == null || app.isGithubRelease()) return;
+        final String packageName = app.getPackageName();
+        if (TextUtils.isEmpty(packageName)) return;
+        beginLoad();
+        statsExecutor.execute(() -> {
+            long count = -1L;
+            try {
+                count = com.opensourcefinder.app.scanner.IzzyStats.lookup(this, packageName);
+            } catch (Exception ignored) {
+            }
+            final long found = count;
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed() && found > 0L) {
+                    downloadCount = found;
+                    downloadSource = "izzy";
+                    bindDownloads();
+                }
+                finishLoad();
+            });
+        });
     }
 
     private ExploreApp createExploreAppFromMatch(MatchedApp match) {
@@ -210,6 +325,7 @@ public class ExploreDetailActivity extends BaseActivity {
 
     private void loadFullFdroidDetails() {
         final String packageName = app.getPackageName();
+        beginLoad();
         executorService.execute(() -> {
             try {
                 List<ExploreApp> catalog = new FdroidIndexManager(this)
@@ -255,8 +371,11 @@ public class ExploreDetailActivity extends BaseActivity {
                             : getString(R.string.download_install));
                     updateActionVisibility();
                     loadGithubReleases();
+                    loadDownloadCount();
                 });
             } catch (Exception ignored) {
+            } finally {
+                runOnUiThread(this::finishLoad);
             }
         });
     }
@@ -273,7 +392,9 @@ public class ExploreDetailActivity extends BaseActivity {
         final String owner = slug.substring(0, cut);
         final String repo = slug.substring(cut + 1);
         final String packageName = app.getPackageName();
+        beginLoad();
         executorService.execute(() -> {
+            try {
             CustomRepositoryScanner scanner = new CustomRepositoryScanner(this);
             List<GitHubRelease> releases = scanner.listReleases(owner, repo);
             List<ExploreApp.VersionInfo> versions = new ArrayList<>();
@@ -283,6 +404,17 @@ public class ExploreDetailActivity extends BaseActivity {
                 versions.add(new ExploreApp.VersionInfo(release.getTagName(), 0L, asset.getSize(),
                         asset.getBrowserDownloadUrl(), DeviceAbi.fromFileName(asset.getName()), null));
             }
+            long downloads = 0L;
+            for (GitHubRelease release : releases) {
+                if (release.getAssets() == null) continue;
+                for (GitHubRelease.Asset item : release.getAssets()) {
+                    if (item != null && item.getName() != null
+                            && item.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) {
+                        downloads += item.getDownloadCount();
+                    }
+                }
+            }
+            final long fDownloads = downloads;
             GitHubRelease latest = GitHubRelease.firstStableInstallable(releases);
             GitHubRelease.Asset latestAsset = latest == null ? null : latest.findApkAsset(false);
             String latestTag = null, latestUrl = null, latestArch = null;
@@ -305,7 +437,10 @@ public class ExploreDetailActivity extends BaseActivity {
                 }
             }
             if (latestTag == null || latestUrl == null) {
-                runOnUiThread(() -> { if (slug.equals(githubLoadedSlug)) githubLoadedSlug = null; });
+                runOnUiThread(() -> {
+                    if (slug.equals(githubLoadedSlug)) githubLoadedSlug = null;
+                    applyGithubDownloads(fDownloads);
+                });
                 return;
             }
             final String fTag = latestTag, fUrl = latestUrl, fArch = latestArch;
@@ -319,6 +454,7 @@ public class ExploreDetailActivity extends BaseActivity {
                 if (!TextUtils.isEmpty(fArch)) app.setArchitecture(fArch);
                 if (fPublished > 0) app.setLastUpdated(fPublished);
                 app.setPreviousVersions(versions);
+                applyGithubDownloads(fDownloads);
                 com.opensourcefinder.app.install.InstallState.refresh(app,
                         com.opensourcefinder.app.install.InstallState.read(this, packageName));
                 bindHeaderMeta();
@@ -328,6 +464,9 @@ public class ExploreDetailActivity extends BaseActivity {
                 updateActionVisibility();
                 persistResolvedLatestToHome(packageName, fTag, fUrl);
             });
+            } finally {
+                runOnUiThread(this::finishLoad);
+            }
         });
     }
 
@@ -1608,6 +1747,8 @@ public class ExploreDetailActivity extends BaseActivity {
 
     @Override protected void onDestroy() {
         super.onDestroy();
+        gateHandler.removeCallbacksAndMessages(null);
+        statsExecutor.shutdownNow();
         executorService.shutdownNow();
     }
 }

@@ -56,6 +56,9 @@ public class GitHubRelease implements Serializable {
 
         private long size;
 
+        @SerializedName("download_count")
+        private long downloadCount;
+
         public Asset() {}
 
         public Asset(String name, String browserDownloadUrl, String contentType) {
@@ -78,6 +81,10 @@ public class GitHubRelease implements Serializable {
 
         public long getSize() {
             return size;
+        }
+
+        public long getDownloadCount() {
+            return downloadCount;
         }
     }
 

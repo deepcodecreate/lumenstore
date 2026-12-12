@@ -908,4 +908,9 @@
     <string name="sec_e_stalk_cert">فهرست استالکروِر: با گواهی %1$s امضا شده</string>
     <string name="sec_e_stalk_package">فهرست استالکروِر: نام بسته متعلق به %1$s است</string>
     <string name="sec_step_apps">خواندن برنامه‌های نصب‌شده</string>
+    <string name="detail_loading">در حال بارگذاری جزئیات…</string>
+    <string name="detail_downloads_github">%1$s دانلود در GitHub</string>
+    <string name="detail_downloads_izzy">%1$s دانلود در سال اخیر از IzzyOnDroid</string>
+    <string name="count_thousands">%1$s هزار</string>
+    <string name="count_millions">%1$s میلیون</string>
 </resources>

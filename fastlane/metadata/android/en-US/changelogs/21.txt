@@ -1,0 +1,1 @@
+App detail pages show a rounded download count (GitHub, Lumen and IzzyOnDroid) and load behind an animated loading screen so the layout no longer jumps. The security scan loading screen is simpler.

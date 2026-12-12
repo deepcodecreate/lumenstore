@@ -6,12 +6,10 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.SweepGradient;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
-import android.view.animation.LinearInterpolator;
 
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
@@ -26,9 +24,6 @@ public class ShieldGaugeView extends View {
 
     private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint arcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint sweepPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint pulsePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint headPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint scorePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint captionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF arcBounds = new RectF();
@@ -42,17 +37,11 @@ public class ShieldGaugeView extends View {
     private int color;
     private boolean hasScore;
     private boolean scanning;
-    private float spin;
-    private float pulse;
+    private float trackAlpha = 1f;
+    private final int trackColor;
     private String caption = "";
-    private SweepGradient sweepShader;
-    private int sweepColor;
-    private float sweepCx;
-    private float sweepCy;
     private ValueAnimator scoreAnimator;
     private ValueAnimator scanAnimator;
-    private ValueAnimator spinAnimator;
-    private ValueAnimator pulseAnimator;
 
     public ShieldGaugeView(Context context) {
         this(context, null);
@@ -63,25 +52,18 @@ public class ShieldGaugeView extends View {
         density = context.getResources().getDisplayMetrics().density;
         primaryColor = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, 0xFF4FD1C5);
         color = primaryColor;
-        int track = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHighest, 0xFF333333);
+        trackColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHighest, 0xFF333333);
         int onSurface = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, 0xFFFFFFFF);
         int onVariant = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFFAAAAAA);
 
         trackPaint.setStyle(Paint.Style.STROKE);
         trackPaint.setStrokeCap(Paint.Cap.ROUND);
         trackPaint.setStrokeWidth(12 * density);
-        trackPaint.setColor(track);
+        trackPaint.setColor(trackColor);
 
         arcPaint.setStyle(Paint.Style.STROKE);
         arcPaint.setStrokeCap(Paint.Cap.ROUND);
         arcPaint.setStrokeWidth(12 * density);
-
-        sweepPaint.setStyle(Paint.Style.FILL);
-
-        pulsePaint.setStyle(Paint.Style.STROKE);
-        pulsePaint.setStrokeWidth(2 * density);
-
-        headPaint.setStyle(Paint.Style.FILL);
 
         scorePaint.setColor(onSurface);
         scorePaint.setTextAlign(Paint.Align.CENTER);
@@ -107,10 +89,12 @@ public class ShieldGaugeView extends View {
         if (!animate || AppPreferences.isReduceMotion(getContext())) {
             progress = target;
             color = targetColor;
+            trackAlpha = 1f;
             invalidate();
             return;
         }
         final float fromProgress = progress;
+        final float fromTrack = trackAlpha;
         final int fromColor = color;
         ArgbEvaluator evaluator = new ArgbEvaluator();
         scoreAnimator = ValueAnimator.ofFloat(0f, 1f);
@@ -119,6 +103,7 @@ public class ShieldGaugeView extends View {
         scoreAnimator.addUpdateListener(a -> {
             float f = (float) a.getAnimatedValue();
             progress = fromProgress + (target - fromProgress) * f;
+            trackAlpha = fromTrack + (1f - fromTrack) * Math.min(1f, f * 2f);
             color = (int) evaluator.evaluate(f, fromColor, targetColor);
             invalidate();
         });
@@ -129,6 +114,7 @@ public class ShieldGaugeView extends View {
         if (scoreAnimator != null) scoreAnimator.cancel();
         hasScore = false;
         progress = 0f;
+        trackAlpha = scanning ? 0f : 1f;
         invalidate();
     }
 
@@ -168,58 +154,19 @@ public class ShieldGaugeView extends View {
             if (scoreAnimator != null) scoreAnimator.cancel();
             progress = 0f;
             scanProgress = 0f;
+            trackAlpha = 0f;
             color = primaryColor;
             refreshPercent();
-            startMotion();
-        } else {
-            if (scanAnimator != null) scanAnimator.cancel();
-            stopMotion();
+        } else if (scanAnimator != null) {
+            scanAnimator.cancel();
         }
         invalidate();
-    }
-
-    private void startMotion() {
-        if (AppPreferences.isReduceMotion(getContext())) return;
-        if (!isAttachedToWindow()) return;
-        if (spinAnimator == null) {
-            spinAnimator = ValueAnimator.ofFloat(0f, 1f);
-            spinAnimator.setDuration(2200);
-            spinAnimator.setInterpolator(new LinearInterpolator());
-            spinAnimator.setRepeatCount(ValueAnimator.INFINITE);
-            spinAnimator.addUpdateListener(a -> {
-                spin = (float) a.getAnimatedValue();
-                invalidate();
-            });
-        }
-        if (pulseAnimator == null) {
-            pulseAnimator = ValueAnimator.ofFloat(0f, 1f);
-            pulseAnimator.setDuration(2000);
-            pulseAnimator.setInterpolator(new LinearInterpolator());
-            pulseAnimator.setRepeatCount(ValueAnimator.INFINITE);
-            pulseAnimator.addUpdateListener(a -> pulse = (float) a.getAnimatedValue());
-        }
-        if (!spinAnimator.isStarted()) spinAnimator.start();
-        if (!pulseAnimator.isStarted()) pulseAnimator.start();
-    }
-
-    private void stopMotion() {
-        if (spinAnimator != null) spinAnimator.cancel();
-        if (pulseAnimator != null) pulseAnimator.cancel();
-        spin = 0f;
-        pulse = 0f;
-    }
-
-    @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        if (scanning) startMotion();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         if (scoreAnimator != null) scoreAnimator.cancel();
         if (scanAnimator != null) scanAnimator.cancel();
-        stopMotion();
         super.onDetachedFromWindow();
     }
 
@@ -243,33 +190,15 @@ public class ShieldGaugeView extends View {
         float radius = Math.min(w, h) / 2f - stroke - 4 * density;
         arcBounds.set(cx - radius, cy - radius, cx + radius, cy + radius);
 
-        if (scanning) {
-            for (int i = 0; i < 2; i++) {
-                float phase = (pulse + i * 0.5f) % 1f;
-                float ring = radius + stroke / 2f + phase * 18 * density;
-                pulsePaint.setColor(ColorUtils.setAlphaComponent(color, Math.round(90 * (1f - phase))));
-                canvas.drawCircle(cx, cy, ring, pulsePaint);
+        if (!scanning) {
+            if (trackAlpha > 0f) {
+                trackPaint.setColor(ColorUtils.setAlphaComponent(trackColor, Math.round(255 * trackAlpha)));
+                canvas.drawArc(arcBounds, START_ANGLE, SWEEP_ANGLE, false, trackPaint);
             }
-            drawSweep(canvas, cx, cy, radius - stroke - 6 * density);
-        }
-
-        canvas.drawArc(arcBounds, START_ANGLE, SWEEP_ANGLE, false, trackPaint);
-
-        if (scanning) {
-            float sweep = SWEEP_ANGLE * scanProgress;
-            arcPaint.setColor(color);
-            if (sweep > 0.5f) canvas.drawArc(arcBounds, START_ANGLE, sweep, false, arcPaint);
-            double angle = Math.toRadians(START_ANGLE + sweep);
-            float hx = cx + (float) (radius * Math.cos(angle));
-            float hy = cy + (float) (radius * Math.sin(angle));
-            float wave = (float) (0.5 + 0.5 * Math.sin(pulse * Math.PI * 2));
-            headPaint.setColor(ColorUtils.setAlphaComponent(color, 70));
-            canvas.drawCircle(hx, hy, stroke * (1.2f + 0.5f * wave), headPaint);
-            headPaint.setColor(color);
-            canvas.drawCircle(hx, hy, stroke * 0.62f, headPaint);
-        } else if (hasScore && progress > 0f) {
-            arcPaint.setColor(color);
-            canvas.drawArc(arcBounds, START_ANGLE, SWEEP_ANGLE * progress, false, arcPaint);
+            if (hasScore && progress > 0f) {
+                arcPaint.setColor(color);
+                canvas.drawArc(arcBounds, START_ANGLE, SWEEP_ANGLE * progress, false, arcPaint);
+            }
         }
 
         String text;
@@ -279,26 +208,5 @@ public class ShieldGaugeView extends View {
         float textY = cy - (metrics.ascent + metrics.descent) / 2f - 6 * density;
         canvas.drawText(text, cx, textY, scorePaint);
         if (!caption.isEmpty()) canvas.drawText(caption, cx, textY + 28 * density, captionPaint);
-    }
-
-    private void drawSweep(Canvas canvas, float cx, float cy, float inner) {
-        if (inner <= 0) return;
-        if (sweepShader == null || sweepColor != color || sweepCx != cx || sweepCy != cy) {
-            sweepColor = color;
-            sweepCx = cx;
-            sweepCy = cy;
-            sweepShader = new SweepGradient(cx, cy,
-                    new int[]{
-                            ColorUtils.setAlphaComponent(color, 0),
-                            ColorUtils.setAlphaComponent(color, 0),
-                            ColorUtils.setAlphaComponent(color, 110)
-                    },
-                    new float[]{0f, 0.55f, 1f});
-            sweepPaint.setShader(sweepShader);
-        }
-        int save = canvas.save();
-        canvas.rotate(spin * 360f, cx, cy);
-        canvas.drawCircle(cx, cy, inner, sweepPaint);
-        canvas.restoreToCount(save);
     }
 }

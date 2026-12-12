@@ -87,6 +87,13 @@ public class AppDetailActivity extends BaseActivity {
     private java.io.File pendingReinstallApk;
     private static final int UNINSTALL_REQUEST = 9137;
     private MaterialToolbar toolbar;
+    private long downloadCount;
+    private int pendingLoads;
+    private boolean gateActive;
+    private boolean contentRevealed;
+    private final android.os.Handler gateHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable revealRunnable = this::revealContent;
+    private final Runnable overlayRunnable = this::showLoadingOverlay;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         ThemeManager.apply(this);
@@ -148,15 +155,87 @@ public class AppDetailActivity extends BaseActivity {
 
     private void animateDetailEntrance() {
         View root = findViewById(R.id.appDetailContentRoot);
-        if (root instanceof android.view.ViewGroup) {
-            android.view.ViewGroup group = (android.view.ViewGroup) root;
-            int index = 0;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                View child = group.getChildAt(i);
-                if (child.getVisibility() != View.VISIBLE) continue;
-                MotionHelper.animateEntrance(child, index++);
+        if (!(root instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup group = (android.view.ViewGroup) root;
+        View header = findViewById(R.id.appDetailHeader);
+        gateActive = pendingLoads > 0;
+        int index = 0;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (gateActive && child != header) {
+                child.setAlpha(0f);
+                continue;
+            }
+            if (child.getVisibility() != View.VISIBLE) continue;
+            MotionHelper.animateEntrance(child, index++);
+        }
+        if (gateActive) {
+            gateHandler.postDelayed(overlayRunnable, 350L);
+            gateHandler.postDelayed(revealRunnable, 9000L);
+        }
+    }
+
+    private void beginLoad() {
+        pendingLoads++;
+    }
+
+    private void finishLoad() {
+        if (pendingLoads > 0) pendingLoads--;
+        if (pendingLoads == 0 && gateActive) revealContent();
+    }
+
+    private void showLoadingOverlay() {
+        if (contentRevealed || isFinishing() || isDestroyed()) return;
+        View overlay = findViewById(R.id.appDetailLoading);
+        if (overlay == null) return;
+        overlay.setAlpha(0f);
+        overlay.setVisibility(View.VISIBLE);
+        overlay.animate().alpha(1f).setDuration(MotionHelper.getDuration(this, 180, 260)).start();
+    }
+
+    private void revealContent() {
+        if (contentRevealed || isFinishing() || isDestroyed()) return;
+        contentRevealed = true;
+        gateHandler.removeCallbacks(revealRunnable);
+        gateHandler.removeCallbacks(overlayRunnable);
+        final View overlay = findViewById(R.id.appDetailLoading);
+        if (overlay != null) {
+            if (overlay.getVisibility() == View.VISIBLE) {
+                overlay.animate().cancel();
+                overlay.animate().alpha(0f).setDuration(MotionHelper.getDuration(this, 160, 240))
+                        .withEndAction(() -> overlay.setVisibility(View.GONE)).start();
+            } else {
+                overlay.setVisibility(View.GONE);
             }
         }
+        if (!gateActive) return;
+        View root = findViewById(R.id.appDetailContentRoot);
+        if (!(root instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup group = (android.view.ViewGroup) root;
+        View header = findViewById(R.id.appDetailHeader);
+        boolean reduced = AppPreferences.isReduceMotion(this);
+        int index = 0;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child == header) continue;
+            if (child.getVisibility() == View.VISIBLE && !reduced) {
+                MotionHelper.animateEntrance(child, index++);
+            } else {
+                child.setAlpha(1f);
+            }
+        }
+    }
+
+    private void bindDownloads() {
+        View row = findViewById(R.id.appDetailDownloadsRow);
+        TextView text = findViewById(R.id.appDetailDownloads);
+        if (row == null || text == null) return;
+        if (downloadCount <= 0L) {
+            row.setVisibility(View.GONE);
+            return;
+        }
+        text.setText(getString(R.string.detail_downloads_github, DownloadCountFormat.format(this, downloadCount)));
+        row.setVisibility(View.VISIBLE);
     }
 
     private void updateActionVisibility() {
@@ -294,6 +373,7 @@ public class AppDetailActivity extends BaseActivity {
     }
 
     private void loadHostedRepository(String source) {
+        beginLoad();
         executorService.execute(() -> {
             try {
                 HostedRepositoryClient.Result result = HostedRepositoryClient.load(source);
@@ -321,6 +401,8 @@ public class AppDetailActivity extends BaseActivity {
                     renderGithubReleases(releases);
                 });
             } catch (Exception ignored) {
+            } finally {
+                runOnUiThread(this::finishLoad);
             }
         });
     }
@@ -382,6 +464,7 @@ public class AppDetailActivity extends BaseActivity {
     }
 
     private void loadGithubRepoSummary(String owner, String repoName) {
+        beginLoad();
         RetrofitClient.getService().getRepo(owner, repoName).enqueue(new retrofit2.Callback<GitHubRepo>() {
             @Override public void onResponse(retrofit2.Call<GitHubRepo> call, Response<GitHubRepo> response) {
                 if (isAuthFailure(response)) {
@@ -392,8 +475,11 @@ public class AppDetailActivity extends BaseActivity {
                     matchedApp.setRepo(response.body());
                     bindGithubRepoSummary(response.body());
                 }
+                finishLoad();
             }
-            @Override public void onFailure(retrofit2.Call<GitHubRepo> call, Throwable t) {}
+            @Override public void onFailure(retrofit2.Call<GitHubRepo> call, Throwable t) {
+                finishLoad();
+            }
         });
     }
 
@@ -402,6 +488,7 @@ public class AppDetailActivity extends BaseActivity {
         View progress = findViewById(R.id.manualReleasesProgress);
         if (section != null) section.setVisibility(View.VISIBLE);
         if (progress != null) progress.setVisibility(View.VISIBLE);
+        beginLoad();
         RetrofitClient.getService().listReleases(owner, repoName, 100)
                 .enqueue(new retrofit2.Callback<List<GitHubRelease>>() {
                     @Override public void onResponse(retrofit2.Call<List<GitHubRelease>> call, Response<List<GitHubRelease>> response) {
@@ -412,9 +499,22 @@ public class AppDetailActivity extends BaseActivity {
                         if (progress != null) progress.setVisibility(View.GONE);
                         if (!response.isSuccessful() || response.body() == null) {
                             if (section != null) section.setVisibility(View.GONE);
+                            finishLoad();
                             return;
                         }
                         List<GitHubRelease> releases = new ArrayList<>();
+                        long totalDownloads = 0L;
+                        for (GitHubRelease release : response.body()) {
+                            if (release == null || release.getAssets() == null) continue;
+                            for (GitHubRelease.Asset item : release.getAssets()) {
+                                if (item != null && item.getName() != null
+                                        && item.getName().toLowerCase(Locale.ROOT).endsWith(".apk")) {
+                                    totalDownloads += item.getDownloadCount();
+                                }
+                            }
+                        }
+                        downloadCount = totalDownloads;
+                        bindDownloads();
                         for (GitHubRelease release : response.body()) {
                             if (release != null && !release.isDraft() && assetOf(release) != null) releases.add(release);
                         }
@@ -431,10 +531,12 @@ public class AppDetailActivity extends BaseActivity {
                             persistResolvedLatest();
                         }
                         renderGithubReleases(releases);
+                        finishLoad();
                     }
                     @Override public void onFailure(retrofit2.Call<List<GitHubRelease>> call, Throwable t) {
                         if (progress != null) progress.setVisibility(View.GONE);
                         if (section != null) section.setVisibility(View.GONE);
+                        finishLoad();
                     }
                 });
     }
@@ -1075,6 +1177,7 @@ public class AppDetailActivity extends BaseActivity {
         if (matchedApp != null && installListener != null) {
             InstallTracker.get().detach(matchedApp.getPackageName(), installListener);
         }
+        gateHandler.removeCallbacksAndMessages(null);
         executorService.shutdownNow();
     }
 }

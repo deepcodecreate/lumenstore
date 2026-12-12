@@ -909,4 +909,9 @@ This will replace your current app list and repositories with this backup. Conti
     <string name="sec_e_stalk_cert">Stalkerware list: signed with the certificate of %1$s</string>
     <string name="sec_e_stalk_package">Stalkerware list: the package name belongs to %1$s</string>
     <string name="sec_step_apps">Reading installed apps</string>
+    <string name="detail_loading">Loading details…</string>
+    <string name="detail_downloads_github">%1$s downloads on GitHub</string>
+    <string name="detail_downloads_izzy">%1$s downloads in a year on IzzyOnDroid</string>
+    <string name="count_thousands">%1$sK</string>
+    <string name="count_millions">%1$sM</string>
 </resources>
