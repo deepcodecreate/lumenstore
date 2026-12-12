@@ -78,7 +78,7 @@ public class SecurityActivity extends BaseActivity {
     private TextView statusTitle;
     private TextView statusSub;
     private LinearLayout stageList;
-    private View resultsGroup;
+    private LinearLayout resultsGroup;
     private final int[] stageStates = new int[STAGE_COUNT];
     private final ObjectAnimator[] stageSpinners = new ObjectAnimator[STAGE_COUNT];
     private final View[] stageRows = new View[STAGE_COUNT];
