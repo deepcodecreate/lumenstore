@@ -1036,14 +1036,45 @@ public class HomeFragment extends Fragment {
 
     private final Runnable installEventsListener = () -> { if (isAdded()) scheduleRefreshVisible(); };
 
+    private static final long LIVE_INDEX_INTERVAL_MS = 45_000L;
+    private final Runnable liveIndexTick = this::liveIndexCheck;
+
+    private void scheduleLiveIndexCheck(long delayMs) {
+        mainHandler.removeCallbacks(liveIndexTick);
+        if (isResumed()) mainHandler.postDelayed(liveIndexTick, delayMs);
+    }
+
+    private void liveIndexCheck() {
+        if (!isAdded() || executor.isShutdown()) return;
+        if (scanRunning) {
+            scheduleLiveIndexCheck(LIVE_INDEX_INTERVAL_MS);
+            return;
+        }
+        final Context context = requireContext().getApplicationContext();
+        executor.execute(() -> {
+            boolean changed = false;
+            try {
+                changed = new FdroidIndexManager(context).withRecheckWindow(0L).refreshMirrorsIfChanged();
+            } catch (Throwable ignored) {
+            }
+            final boolean needScan = changed;
+            ui(() -> {
+                if (needScan && !scanRunning) startScan(false, false, true);
+                scheduleLiveIndexCheck(LIVE_INDEX_INTERVAL_MS);
+            });
+        });
+    }
+
     @Override public void onResume() {
         super.onResume();
         com.opensourcefinder.app.install.InstallEvents.addListener(installEventsListener);
         refreshVisibleState();
         if (homeLoaded && seenStoreRevision != MatchStore.revision) scheduleHomeReload();
+        scheduleLiveIndexCheck(2_000L);
     }
 
     @Override public void onPause() {
+        mainHandler.removeCallbacks(liveIndexTick);
         LiveBackgroundView.setScrollPaused(false);
         com.opensourcefinder.app.install.InstallEvents.removeListener(installEventsListener);
         super.onPause();
@@ -1848,13 +1879,19 @@ public class HomeFragment extends Fragment {
     }
 
     private void startScan(boolean forceIndexRefresh, boolean forceReleases) {
+        startScan(forceIndexRefresh, forceReleases, false);
+    }
+
+    private void startScan(boolean forceIndexRefresh, boolean forceReleases, boolean quiet) {
         if (!isAdded() || executor.isShutdown() || scanRunning) {
-            if (swipe != null) swipe.setRefreshing(false);
+            if (swipe != null && !quiet) swipe.setRefreshing(false);
             return;
         }
         scanRunning = true;
-        resetScanCard();
-        if (swipe != null) swipe.setRefreshing(true);
+        if (!quiet) {
+            resetScanCard();
+            if (swipe != null) swipe.setRefreshing(true);
+        }
         final Context context = requireContext().getApplicationContext();
         executor.execute(() -> {
             try {
@@ -1870,6 +1907,7 @@ public class HomeFragment extends Fragment {
             Map<String, MatchedApp> finalMap = new HashMap<>();
             try {
                 Map<String, MatchedApp> fdroid = new FdroidIndexManager(context).setForceReleases(forceReleases).refreshAndMatchAllDefaults(installed, (percent, message) -> {
+                    if (quiet) return;
                     ui(() -> {
                         int mapped = (int) Math.round(STAGE1_END * (percent / 100.0));
                         updateOverallProgress(mapped);
@@ -1892,7 +1930,7 @@ public class HomeFragment extends Fragment {
             final int fdroidFound = finalMap.size();
             final boolean indexOn = FdroidIndexManager.isEnabled(context);
             lastScanIndexEnabled = indexOn;
-            ui(() -> {
+            if (!quiet) ui(() -> {
                 setStageState(stageFdroidRow, StageState.DONE);
                 setStageCount(stageFdroidRow, !indexOn ? getString(R.string.fdroid_index_disabled_short)
                         : fdroidFound == 0 ? getString(R.string.scan_stage_count_zero) : getString(R.string.apps_found_simple, fdroidFound));
@@ -1900,7 +1938,7 @@ public class HomeFragment extends Fragment {
             });
             List<SourceRepository> sources = RepositoryManager.get(context);
             final int totalSources = sources.size();
-            ui(() -> {
+            if (!quiet) ui(() -> {
                 if (totalSources == 0) {
                     setStageState(stageManualRow, StageState.DONE);
                     setStageCount(stageManualRow, getString(R.string.scan_stage_count_zero));
@@ -1915,19 +1953,19 @@ public class HomeFragment extends Fragment {
                 si++;
                 int current = si;
                 final String srcName = source.getName() != null && !source.getName().isEmpty() ? source.getName() : source.getUrl();
-                ui(() -> {
+                if (!quiet) ui(() -> {
                     setStageCount(stageManualRow, getString(R.string.scan_stage_count, current, totalSources));
                     updateOverallProgress(STAGE1_END + (int) Math.round((STAGE2_END - STAGE1_END) * (current / (double) totalSources)));
                     setCurrentItem(getString(R.string.scan_checking_item, srcName));
                 });
                 try {
-                    List<MatchedApp> found = new CustomRepositoryScanner(context).setForceFull(forceIndexRefresh).scan(source, installed);
+                    List<MatchedApp> found = new CustomRepositoryScanner(context).setForceFull(forceIndexRefresh || forceReleases).scan(source, installed);
                     for (MatchedApp m : found) {
                         MatchStore.putManual(finalMap, m);
                     }
                 } catch (Exception ignored) {}
             }
-            if (totalSources > 0) ui(() -> {
+            if (totalSources > 0 && !quiet) ui(() -> {
                 setStageState(stageManualRow, StageState.DONE);
                 updateOverallProgress(STAGE2_END);
             });
@@ -1996,7 +2034,7 @@ public class HomeFragment extends Fragment {
                 ui(() -> {
                     if (swipe != null) swipe.setRefreshing(false);
                     finishScanPanel();
-                    if (isAdded()) Toast.makeText(requireContext(), R.string.scan_failed, Toast.LENGTH_LONG).show();
+                    if (isAdded() && !quiet) Toast.makeText(requireContext(), R.string.scan_failed, Toast.LENGTH_LONG).show();
                 });
             } finally {
                 scanRunning = false;

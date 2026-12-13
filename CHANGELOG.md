@@ -2,6 +2,13 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.1-beta]
+
+### Changed
+- F-Droid and IzzyOnDroid are now read from compact live mirrors kept in the Lumen repository instead of downloading their full index files. The mirrors are rebuilt every ten minutes by an action that compares each source with the previous copy, so added, removed and updated apps appear without delay. When a mirror is not available the official F-Droid and IzzyOnDroid indexes are used as before
+- While the home screen is open, the mirrors are checked about every 45 seconds with a tiny conditional request. When an app gets an update the list refreshes quietly and the update shows up right away
+- Pulling down to refresh the home screen now only forces a re-check of GitHub apps and their releases. Apps from the F-Droid, IzzyOnDroid and Lumen indexes stay live on their own
+
 ## [0.7.0-beta]
 
 ### Added

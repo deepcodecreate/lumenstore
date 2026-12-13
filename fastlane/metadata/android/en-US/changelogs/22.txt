@@ -1,0 +1,1 @@
+F-Droid and IzzyOnDroid now come from live mirrors in the Lumen repository, so updates appear within moments and no big index download is needed. Pull to refresh on the home screen only re-checks GitHub apps.

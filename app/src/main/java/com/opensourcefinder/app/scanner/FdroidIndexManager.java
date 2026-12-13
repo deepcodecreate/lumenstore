@@ -89,6 +89,7 @@ public class FdroidIndexManager {
     private static final Object CATALOG_BUILD_LOCK = new Object();
     private static final String EXPLORE_PARSED_CACHE_FILE = "explore-catalog-v8.json";
     private static final long INDEX_RECHECK_MS = 15L * 60L * 1000L;
+    private static final long MIRROR_RECHECK_MS = 30L * 1000L;
     private static final Object EXPLORE_CACHE_LOCK = new Object();
     private static final Object INDEX_DOWNLOAD_LOCK = new Object();
     private static final java.util.concurrent.atomic.AtomicBoolean BACKGROUND_REBUILD = new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -96,6 +97,7 @@ public class FdroidIndexManager {
     private static volatile long exploreCatalogCachedAt;
     private final Context context;
     private volatile StopCondition stopCondition;
+    private long recheckMs = INDEX_RECHECK_MS;
 
     public interface StopCondition {
         boolean shouldStop();
@@ -103,6 +105,40 @@ public class FdroidIndexManager {
 
     public FdroidIndexManager(Context context) {
         this.context = context.getApplicationContext();
+    }
+
+    public FdroidIndexManager withRecheckWindow(long millis) {
+        this.recheckMs = Math.max(0L, millis);
+        return this;
+    }
+
+    public static File indexFile(Context context, String indexUrl) {
+        return new File(context.getApplicationContext().getFilesDir(),
+                FILE_PREFIX + "_" + Integer.toHexString(indexUrl.hashCode()));
+    }
+
+    public static void markExploreCatalogStale(Context context) {
+        exploreCatalogCachedAt = 0L;
+        File stored = new File(context.getApplicationContext().getFilesDir(), EXPLORE_PARSED_CACHE_FILE);
+        if (stored.exists()) stored.setLastModified(1L);
+    }
+
+    public boolean refreshMirrorsIfChanged() {
+        boolean changed = false;
+        for (RepoDef repo : activeRepos(context)) {
+            if (!MirrorRepos.isMirrorUrl(repo.indexUrl)) continue;
+            File file = indexFile(context, repo.indexUrl);
+            long modifiedBefore = file.exists() ? file.lastModified() : 0L;
+            long sizeBefore = file.exists() ? file.length() : 0L;
+            try {
+                downloadIfNeeded(file, repo.indexUrl, repo.cacheKey, false, null);
+            } catch (Exception ignored) {
+                continue;
+            }
+            if (file.exists() && (file.lastModified() != modifiedBefore || file.length() != sizeBefore)) changed = true;
+        }
+        if (changed) markExploreCatalogStale(context);
+        return changed;
     }
 
     public FdroidIndexManager withStopCondition(StopCondition condition) {
@@ -125,7 +161,7 @@ public class FdroidIndexManager {
                 && com.opensourcefinder.app.ui.AppPreferences.isLazyIndexEnabled(context);
         for (RepoDef repo : DEFAULT_REPOS) {
             if (LAZY_CACHE_KEY.equals(repo.cacheKey) && !lazy) continue;
-            repos.add(repo);
+            repos.add(context == null ? repo : MirrorRepos.resolve(context, repo));
         }
         return repos;
     }
@@ -143,6 +179,12 @@ public class FdroidIndexManager {
             String suffix = Integer.toHexString(repo.indexUrl.hashCode());
             new File(app.getFilesDir(), FILE_PREFIX + "_" + suffix).delete();
             new File(app.getFilesDir(), FILE_PREFIX + "_" + suffix + ".tmp").delete();
+            String mirror = MirrorRepos.mirrorUrl(repo.cacheKey);
+            if (mirror != null) {
+                String mirrorSuffix = Integer.toHexString(mirror.hashCode());
+                new File(app.getFilesDir(), FILE_PREFIX + "_" + mirrorSuffix).delete();
+                new File(app.getFilesDir(), FILE_PREFIX + "_" + mirrorSuffix + ".tmp").delete();
+            }
             app.getSharedPreferences("fdroid_index_" + Integer.toHexString(repo.cacheKey.hashCode()),
                     Context.MODE_PRIVATE).edit().clear().apply();
         }
@@ -154,6 +196,8 @@ public class FdroidIndexManager {
 
     public static String repoNameFor(String indexUrl) {
         if (indexUrl == null) return null;
+        String mirrored = MirrorRepos.repoNameFor(indexUrl);
+        if (mirrored != null) return mirrored;
         for (RepoDef repo : DEFAULT_REPOS) {
             if (indexUrl.equals(repo.indexUrl)) return repo.name;
         }
@@ -742,7 +786,7 @@ public class FdroidIndexManager {
             urls.add("https://mirrors.tuna.tsinghua.edu.cn/fdroid/repo/" + tail);
         }
         String rawPrefix = "https://raw.githubusercontent.com/";
-        if (indexUrl.startsWith(rawPrefix)) {
+        if (indexUrl.startsWith(rawPrefix) && !MirrorRepos.isMirrorUrl(indexUrl)) {
             String[] parts = indexUrl.substring(rawPrefix.length()).split("/", 4);
             if (parts.length == 4) {
                 urls.add("https://cdn.jsdelivr.net/gh/" + parts[0] + "/" + parts[1] + "@" + parts[2] + "/" + parts[3]);
@@ -760,13 +804,16 @@ public class FdroidIndexManager {
 
             android.content.SharedPreferences prefs = context.getSharedPreferences(
                     "fdroid_index_" + Integer.toHexString(cacheKey.hashCode()), Context.MODE_PRIVATE);
+            long windowMs = MirrorRepos.isMirrorUrl(indexUrl) ? Math.min(recheckMs, MIRROR_RECHECK_MS) : recheckMs;
             if (!forceRefresh && file.exists()
-                    && System.currentTimeMillis() - prefs.getLong("checked_at", 0L) < INDEX_RECHECK_MS) {
+                    && System.currentTimeMillis() - prefs.getLong("checked_at", 0L) < windowMs) {
                 if (dlProgress != null) dlProgress.onPercent(100);
                 return;
             }
 
-            HttpURLConnection connection = com.opensourcefinder.app.network.HttpClients.open(new URL(fetchUrl));
+            String requestUrl = MirrorRepos.isMirrorUrl(indexUrl) && fetchUrl.startsWith("https://raw.githubusercontent.com/")
+                    ? fetchUrl + "?cb=" + (System.currentTimeMillis() / 60000L) : fetchUrl;
+            HttpURLConnection connection = com.opensourcefinder.app.network.HttpClients.open(new URL(requestUrl));
             connection.setConnectTimeout(10000);
             connection.setReadTimeout(120000);
             connection.setRequestProperty("User-Agent", "OpenSourceFinder/1.0");
