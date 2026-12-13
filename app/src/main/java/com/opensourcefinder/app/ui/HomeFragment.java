@@ -1038,6 +1038,11 @@ public class HomeFragment extends Fragment {
 
     private static final long LIVE_INDEX_INTERVAL_MS = 45_000L;
     private final Runnable liveIndexTick = this::liveIndexCheck;
+    private final java.util.concurrent.ExecutorService liveExecutor = java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "live-index");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private void scheduleLiveIndexCheck(long delayMs) {
         mainHandler.removeCallbacks(liveIndexTick);
@@ -1051,7 +1056,7 @@ public class HomeFragment extends Fragment {
             return;
         }
         final Context context = requireContext().getApplicationContext();
-        executor.execute(() -> {
+        liveExecutor.execute(() -> {
             boolean changed = false;
             try {
                 changed = new FdroidIndexManager(context).withRecheckWindow(0L).refreshMirrorsIfChanged();
@@ -1959,7 +1964,7 @@ public class HomeFragment extends Fragment {
                     setCurrentItem(getString(R.string.scan_checking_item, srcName));
                 });
                 try {
-                    List<MatchedApp> found = new CustomRepositoryScanner(context).setForceFull(forceIndexRefresh || forceReleases).scan(source, installed);
+                    List<MatchedApp> found = new CustomRepositoryScanner(context).setForceFull(forceIndexRefresh).scan(source, installed);
                     for (MatchedApp m : found) {
                         MatchStore.putManual(finalMap, m);
                     }

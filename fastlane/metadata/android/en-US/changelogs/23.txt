@@ -1,0 +1,1 @@
+Manual repositories use their saved results again, so update checks are quick after the first check. Repeated scans skip re-reading unchanged indexes and the live index check no longer holds up scans.

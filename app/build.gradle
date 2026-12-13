@@ -16,8 +16,8 @@ android {
         applicationId "com.opensourcefinder.app"
         minSdk 26
         targetSdk 34
-        versionCode 22
-        versionName "0.7.1-beta"
+        versionCode 23
+        versionName "0.7.2-beta"
     }
 
     signingConfigs {

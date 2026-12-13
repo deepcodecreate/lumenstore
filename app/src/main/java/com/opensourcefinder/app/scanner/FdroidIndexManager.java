@@ -98,6 +98,7 @@ public class FdroidIndexManager {
     private final Context context;
     private volatile StopCondition stopCondition;
     private long recheckMs = INDEX_RECHECK_MS;
+    private static final Map<String, Object[]> PARSE_MEMO = new HashMap<>();
 
     public interface StopCondition {
         boolean shouldStop();
@@ -420,14 +421,47 @@ public class FdroidIndexManager {
         File file = new File(context.getFilesDir(), FILE_PREFIX + "_" + Integer.toHexString(indexUrl.hashCode()));
         downloadIfNeeded(file, indexUrl, cacheKey, forceRefresh, dlProgress);
         try {
-            return parseInstalled(file, installed, indexUrl);
+            return parseInstalledMemo(file, installed, indexUrl, forceRefresh);
         } catch (Exception | OutOfMemoryError corrupt) {
             if (forceRefresh) throw corrupt instanceof Exception ? (Exception) corrupt
                     : new IllegalStateException("Corrupt F-Droid index for " + indexUrl, corrupt);
             file.delete();
             downloadIfNeeded(file, indexUrl, cacheKey, true, dlProgress);
-            return parseInstalled(file, installed, indexUrl);
+            return parseInstalledMemo(file, installed, indexUrl, true);
         }
+    }
+
+    private Map<String, MatchedApp> parseInstalledMemo(File file, Map<String, InstalledAppInfo> installed, String indexUrl, boolean bypass) throws Exception {
+        long hash = 1125899906842597L;
+        for (InstalledAppInfo app : installed.values()) {
+            hash += 31L * String.valueOf(app.getPackageName()).hashCode() + String.valueOf(app.getVersionName()).hashCode();
+        }
+        String signature = file.lastModified() + ":" + file.length() + ":" + installed.size() + ":" + hash;
+        if (!bypass) {
+            Object[] memo;
+            synchronized (PARSE_MEMO) {
+                memo = PARSE_MEMO.get(indexUrl);
+            }
+            if (memo != null && signature.equals(memo[0])) return copyMatches(castMatches(memo[1]));
+        }
+        Map<String, MatchedApp> parsed = parseInstalled(file, installed, indexUrl);
+        synchronized (PARSE_MEMO) {
+            PARSE_MEMO.put(indexUrl, new Object[]{signature, copyMatches(parsed)});
+        }
+        return parsed;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, MatchedApp> castMatches(Object value) {
+        return (Map<String, MatchedApp>) value;
+    }
+
+    private static Map<String, MatchedApp> copyMatches(Map<String, MatchedApp> source) {
+        Map<String, MatchedApp> copy = new LinkedHashMap<>(source.size() * 2);
+        for (Map.Entry<String, MatchedApp> entry : source.entrySet()) {
+            copy.put(entry.getKey(), entry.getValue().copy());
+        }
+        return copy;
     }
 
     public List<ExploreApp> loadExploreCatalog(Set<String> installedPackages, ProgressListener progress) {

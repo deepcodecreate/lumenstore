@@ -2,6 +2,15 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.2-beta]
+
+### Fixed
+- Pulling down on the home screen no longer forces a full rescan of every manual repository. Manual repositories use their saved results again, so update checks finish quickly after the first check
+- The live index check runs on its own thread, so a mirror download can no longer make a scan wait in line behind it
+
+### Changed
+- Index matching is remembered while the index file and your installed apps stay the same, so repeated scans skip parsing the big indexes and finish much faster
+
 ## [0.7.1-beta]
 
 ### Changed
