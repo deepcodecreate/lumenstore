@@ -1,0 +1,1 @@
+New button on detail pages to see all apps by the same developer. Update checks use a small lite index so they finish in moments, and manual repositories always show saved results instantly and refresh in the background.

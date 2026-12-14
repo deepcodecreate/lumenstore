@@ -126,8 +126,9 @@ public class FdroidIndexManager {
 
     public boolean refreshMirrorsIfChanged() {
         boolean changed = false;
-        for (RepoDef repo : activeRepos(context)) {
-            if (!MirrorRepos.isMirrorUrl(repo.indexUrl)) continue;
+        for (RepoDef resolved : activeRepos(context)) {
+            if (!MirrorRepos.isMirrorUrl(resolved.indexUrl)) continue;
+            RepoDef repo = MirrorRepos.forMatching(context, resolved);
             File file = indexFile(context, repo.indexUrl);
             long modifiedBefore = file.exists() ? file.lastModified() : 0L;
             long sizeBefore = file.exists() ? file.length() : 0L;
@@ -185,6 +186,9 @@ public class FdroidIndexManager {
                 String mirrorSuffix = Integer.toHexString(mirror.hashCode());
                 new File(app.getFilesDir(), FILE_PREFIX + "_" + mirrorSuffix).delete();
                 new File(app.getFilesDir(), FILE_PREFIX + "_" + mirrorSuffix + ".tmp").delete();
+                String liteSuffix = Integer.toHexString(MirrorRepos.liteOf(mirror).hashCode());
+                new File(app.getFilesDir(), FILE_PREFIX + "_" + liteSuffix).delete();
+                new File(app.getFilesDir(), FILE_PREFIX + "_" + liteSuffix + ".tmp").delete();
             }
             app.getSharedPreferences("fdroid_index_" + Integer.toHexString(repo.cacheKey.hashCode()),
                     Context.MODE_PRIVATE).edit().clear().apply();
@@ -345,7 +349,8 @@ public class FdroidIndexManager {
                             if (progress != null && repoIndex == 0) {
                                 progress.onProgress(0, context.getString(R.string.fdroid_download_index, repo.name));
                             }
-                            Map<String, MatchedApp> part = refreshAndMatch(installedApps, repo.indexUrl, repo.cacheKey,
+                            RepoDef matching = MirrorRepos.forMatching(context, repo);
+                            Map<String, MatchedApp> part = refreshAndMatch(installedApps, matching.indexUrl, matching.cacheKey,
                                     percent -> reportIndexProgress(progress, percents, progressLock, repoIndex, percent, repo),
                                     forceRefresh);
                             resolveGithubReleases(part, forceRefresh);

@@ -98,6 +98,7 @@ public class ExploreDetailActivity extends BaseActivity {
     private boolean actionsAnimEnabled;
     private boolean actionsTransitionPending;
     private boolean antiFeaturesAnimated;
+    private boolean developerRequested;
     private long downloadCount;
     private String downloadSource;
     private int pendingLoads;
@@ -175,6 +176,7 @@ public class ExploreDetailActivity extends BaseActivity {
         }
         loadGithubReleases();
         loadDownloadCount();
+        loadDeveloperApps();
         bindDownloads();
         animateDetailEntrance();
     }
@@ -250,6 +252,43 @@ public class ExploreDetailActivity extends BaseActivity {
                 child.setAlpha(1f);
             }
         }
+    }
+
+    private void loadDeveloperApps() {
+        if (app == null || developerRequested) return;
+        final DeveloperApps.Developer developer = DeveloperApps.of(app.getAuthorName(), app.getGithubSlug(), app.getSourceUrl());
+        if (developer == null) return;
+        developerRequested = true;
+        final String packageName = app.getPackageName();
+        beginLoad();
+        statsExecutor.execute(() -> {
+            int count = 0;
+            try {
+                List<ExploreApp> catalog = new FdroidIndexManager(this).loadExploreCatalog(new java.util.HashSet<>(), null);
+                count = DeveloperApps.find(catalog, developer, packageName).size();
+            } catch (Exception ignored) {
+            }
+            final int found = count;
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed() && found > 0) bindDeveloperButton(developer, found, packageName);
+                finishLoad();
+            });
+        });
+    }
+
+    private void bindDeveloperButton(DeveloperApps.Developer developer, int count, String packageName) {
+        com.google.android.material.button.MaterialButton button = findViewById(R.id.exploreDetailDeveloperApps);
+        if (button == null) return;
+        button.setText(getString(R.string.developer_apps_button, developer.label, count));
+        button.setVisibility(View.VISIBLE);
+        button.setOnClickListener(v -> {
+            AppPreferences.performHaptic(v);
+            Intent intent = new Intent(this, DeveloperAppsActivity.class);
+            intent.putExtra(DeveloperAppsActivity.EXTRA_KEYS, developer.keys.toArray(new String[0]));
+            intent.putExtra(DeveloperAppsActivity.EXTRA_LABEL, developer.label);
+            intent.putExtra(DeveloperAppsActivity.EXTRA_EXCLUDE, packageName);
+            startActivity(intent);
+        });
     }
 
     private void bindDownloads() {
@@ -372,6 +411,7 @@ public class ExploreDetailActivity extends BaseActivity {
                     updateActionVisibility();
                     loadGithubReleases();
                     loadDownloadCount();
+                    loadDeveloperApps();
                 });
             } catch (Exception ignored) {
             } finally {

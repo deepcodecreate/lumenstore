@@ -431,6 +431,17 @@
                 android:layout_width="0dp"
                 android:layout_height="0dp"
                 android:visibility="gone" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/appDetailDeveloperApps"
+                style="@style/Widget.App.Button.TonalButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="28dp"
+                android:minHeight="52dp"
+                android:textAllCaps="false"
+                android:visibility="gone"
+                app:cornerRadius="26dp" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
     <LinearLayout

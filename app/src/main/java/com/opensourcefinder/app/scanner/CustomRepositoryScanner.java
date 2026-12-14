@@ -218,7 +218,48 @@ public class CustomRepositoryScanner {
     private static final long PLACEHOLDER_REANALYSE_MILLIS = 6L * 60L * 60L * 1000L;
     private static final long NO_RELEASE_REANALYSE_MILLIS = 3L * 24L * 60L * 60L * 1000L;
     private static final long OTHER_SOURCE_TTL_MILLIS = 30L * 60L * 1000L;
+    private static final long FRESH_MILLIS = 5L * 60L * 1000L;
+    private static final java.util.Set<String> REFRESHING = new java.util.HashSet<>();
+    private static final java.util.concurrent.atomic.AtomicBoolean BACKGROUND_REFRESHED = new java.util.concurrent.atomic.AtomicBoolean(false);
     private boolean forceFull;
+    private boolean bypassFresh;
+
+    public CustomRepositoryScanner setBypassFresh(boolean bypass) {
+        this.bypassFresh = bypass;
+        return this;
+    }
+
+    public static boolean consumeBackgroundRefresh() {
+        return BACKGROUND_REFRESHED.getAndSet(false);
+    }
+
+    private List<MatchedApp> staleResult(SourceRepository source, List<MatchedApp> apps, Map<String, InstalledAppInfo> byPkg) {
+        applyInstalledState(apps, byPkg);
+        final String key = source.getUrl();
+        synchronized (REFRESHING) {
+            if (!REFRESHING.add(key)) return apps;
+        }
+        final List<InstalledAppInfo> installed = new ArrayList<>(byPkg.values());
+        final SourceRepository target = source;
+        Thread worker = new Thread(() -> {
+            try {
+                CustomRepositoryScanner scanner = new CustomRepositoryScanner(context);
+                List<MatchedApp> fresh = scanner.scanUncached(target, installed);
+                if (fresh != null && !fresh.isEmpty()) {
+                    scanner.rememberResult(target, fresh);
+                    BACKGROUND_REFRESHED.set(true);
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                synchronized (REFRESHING) {
+                    REFRESHING.remove(key);
+                }
+            }
+        }, "manual-refresh");
+        worker.setDaemon(true);
+        worker.start();
+        return apps;
+    }
 
     private void rememberResult(SourceRepository source, List<MatchedApp> apps) {
         if (source == null || source.getUrl() == null || apps == null || apps.isEmpty()) return;
@@ -238,19 +279,23 @@ public class CustomRepositoryScanner {
 
         Matcher gh = GITHUB.matcher(source.getUrl());
         if (!gh.find()) {
-            if (now - entry.checkedAt > OTHER_SOURCE_TTL_MILLIS) return null;
+            if (now - entry.checkedAt > OTHER_SOURCE_TTL_MILLIS) return staleResult(source, apps, byPkg);
             applyInstalledState(apps, byPkg);
             return apps;
         }
 
         String owner = gh.group(1);
         String repo = cleanRepoName(gh.group(2));
-        if (now - entry.analysedAt > GITHUB_REANALYSE_MILLIS) return null;
+        if (now - entry.analysedAt > GITHUB_REANALYSE_MILLIS) return staleResult(source, apps, byPkg);
         for (MatchedApp app : apps) {
             if (app != null && app.getPackageName() != null && app.getPackageName().startsWith("github.")
                     && now - entry.analysedAt > PLACEHOLDER_REANALYSE_MILLIS) {
-                return null;
+                return staleResult(source, apps, byPkg);
             }
+        }
+        if (!bypassFresh && now - entry.checkedAt < FRESH_MILLIS) {
+            applyInstalledState(apps, byPkg);
+            return apps;
         }
 
         String latest = fetchLatestTag(owner, repo);
@@ -277,7 +322,7 @@ public class CustomRepositoryScanner {
         List<GitHubRelease> listed = listReleasesChecked(owner, repo);
         if (listed == null) {
             DirectRelease newest = findNewestListedRelease(owner, repo);
-            if (newest == null || newest.tag == null || newest.downloadUrl == null) return null;
+            if (newest == null || newest.tag == null || newest.downloadUrl == null) return staleResult(source, apps, byPkg);
             for (MatchedApp app : apps) {
                 if (app == null) continue;
                 app.setLatestTag(newest.tag);
@@ -288,7 +333,7 @@ public class CustomRepositoryScanner {
             return apps;
         }
         if (listed.isEmpty() && latest == null) {
-            if (entry.probeTag == null && now - entry.analysedAt > NO_RELEASE_REANALYSE_MILLIS) return null;
+            if (entry.probeTag == null && now - entry.analysedAt > NO_RELEASE_REANALYSE_MILLIS) return staleResult(source, apps, byPkg);
             applyInstalledState(apps, byPkg);
             ManualScanCache.touch(context, source.getUrl(), entry);
             return apps;
@@ -307,12 +352,12 @@ public class CustomRepositoryScanner {
                 continue;
             }
             if (release == null) release = findLatestApkRelease(owner, repo);
-            if (release == null) return null;
+            if (release == null) return staleResult(source, apps, byPkg);
             app.setLatestTag(release.tag != null ? release.tag : latest);
             app.setDownloadUrl(release.downloadUrl);
             applied = true;
         }
-        if (!applied) return null;
+        if (!applied) return staleResult(source, apps, byPkg);
         applyInstalledState(apps, byPkg);
         ManualScanCache.putRefreshed(context, source.getUrl(), entry, latest, apps);
         return apps;

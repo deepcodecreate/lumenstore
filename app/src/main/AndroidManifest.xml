@@ -99,6 +99,7 @@
         <activity android:name=".ui.SettingsActivity" android:exported="false" />
         <activity android:name=".ui.BackupRestoreActivity" android:exported="false" />
         <activity android:name=".ui.SecurityActivity" android:exported="false" />
+        <activity android:name=".ui.DeveloperAppsActivity" android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

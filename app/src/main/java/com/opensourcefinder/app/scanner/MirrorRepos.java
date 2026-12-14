@@ -45,18 +45,27 @@ public final class MirrorRepos {
     }
 
     public static boolean isMirrorUrl(String url) {
-        if (url == null) return false;
-        int query = url.indexOf('?');
-        String clean = query >= 0 ? url.substring(0, query) : url;
-        return clean.equals(BASE + "fdroid/index-v2.json") || clean.equals(BASE + "izzy/index-v2.json");
+        return repoNameFor(url) != null;
+    }
+
+    public static String liteOf(String url) {
+        if (url == null || !url.endsWith("/index-v2.json")) return url;
+        return url.substring(0, url.length() - "/index-v2.json".length()) + "/index-lite-v2.json";
+    }
+
+    public static FdroidIndexManager.RepoDef forMatching(Context context, FdroidIndexManager.RepoDef repo) {
+        if (context == null || repo == null || !isMirrorUrl(repo.indexUrl) || repo.indexUrl.endsWith("/index-lite-v2.json")) return repo;
+        SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (!prefs.getBoolean(repo.cacheKey + "_lite", false)) return repo;
+        return new FdroidIndexManager.RepoDef(repo.name, liteOf(repo.indexUrl), repo.cacheKey);
     }
 
     public static String repoNameFor(String url) {
         if (url == null) return null;
         int query = url.indexOf('?');
         String clean = query >= 0 ? url.substring(0, query) : url;
-        if (clean.equals(BASE + "fdroid/index-v2.json")) return "F-Droid";
-        if (clean.equals(BASE + "izzy/index-v2.json")) return "IzzyOnDroid";
+        if (clean.equals(BASE + "fdroid/index-v2.json") || clean.equals(BASE + "fdroid/index-lite-v2.json")) return "F-Droid";
+        if (clean.equals(BASE + "izzy/index-v2.json") || clean.equals(BASE + "izzy/index-lite-v2.json")) return "IzzyOnDroid";
         return null;
     }
 
@@ -82,7 +91,7 @@ public final class MirrorRepos {
         synchronized (LOCK) {
             int again = prefs.getInt(cacheKey + "_s", 0);
             if (again != 0 && System.currentTimeMillis() - prefs.getLong(cacheKey + "_t", 0L) < ttlFor(again)) return again;
-            int probed = probe(cacheKey);
+            int probed = probe(cacheKey, prefs);
             prefs.edit().putInt(cacheKey + "_s", probed).putLong(cacheKey + "_t", System.currentTimeMillis()).apply();
             return probed;
         }
@@ -94,7 +103,7 @@ public final class MirrorRepos {
         return UNREACHABLE_TTL_MS;
     }
 
-    private static int probe(String cacheKey) {
+    private static int probe(String cacheKey, SharedPreferences prefs) {
         String directory = directoryFor(cacheKey);
         if (directory == null) return MISSING;
         HttpURLConnection connection = null;
@@ -116,6 +125,7 @@ public final class MirrorRepos {
             }
             JSONObject state = new JSONObject(out.toString("UTF-8"));
             if (state.optInt("packages", 0) < 50) return MISSING;
+            prefs.edit().putBoolean(cacheKey + "_lite", state.optJSONObject("lite") != null).apply();
             long sourceTime = state.optLong("sourceTimestamp", 0L);
             if (sourceTime > 0L && System.currentTimeMillis() - sourceTime > MAX_AGE_MS) return MISSING;
             return AVAILABLE;

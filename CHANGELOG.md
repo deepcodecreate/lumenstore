@@ -2,6 +2,16 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.3-beta]
+
+### Added
+- A button at the bottom of app detail pages opens all the other apps by the same developer, found by the GitHub owner or the author name across the F-Droid, IzzyOnDroid and Lumen catalogs
+
+### Changed
+- Update checks for F-Droid and IzzyOnDroid read a small lite index from the Lumen repository instead of the full index, so they finish in moments and the download after an update is tiny. The full index is only used to build the Explore catalog in the background
+- Manual repositories never make you wait for a full re-check again. When a saved result is older than its limit it is shown immediately and refreshed in the background, and the list updates quietly when the refresh finishes. Saved results are also trusted for five minutes before GitHub is asked again, and pulling down on the home screen still re-checks GitHub apps right away
+- The live index check no longer downloads the full index while you are on the home screen
+
 ## [0.7.2-beta]
 
 ### Fixed

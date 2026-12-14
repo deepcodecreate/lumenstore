@@ -914,4 +914,7 @@ This will replace your current app list and repositories with this backup. Conti
     <string name="detail_downloads_izzy">%1$s downloads in a year on IzzyOnDroid</string>
     <string name="count_thousands">%1$sK</string>
     <string name="count_millions">%1$sM</string>
+    <string name="developer_apps_button">All apps by %1$s (%2$d)</string>
+    <string name="developer_apps_title">Apps by %1$s</string>
+    <string name="developer_apps_empty">No other apps found for this developer</string>
 </resources>

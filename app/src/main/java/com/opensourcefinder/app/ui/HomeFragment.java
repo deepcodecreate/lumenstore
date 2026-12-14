@@ -1060,6 +1060,7 @@ public class HomeFragment extends Fragment {
             boolean changed = false;
             try {
                 changed = new FdroidIndexManager(context).withRecheckWindow(0L).refreshMirrorsIfChanged();
+                if (CustomRepositoryScanner.consumeBackgroundRefresh()) changed = true;
             } catch (Throwable ignored) {
             }
             final boolean needScan = changed;
@@ -1964,7 +1965,7 @@ public class HomeFragment extends Fragment {
                     setCurrentItem(getString(R.string.scan_checking_item, srcName));
                 });
                 try {
-                    List<MatchedApp> found = new CustomRepositoryScanner(context).setForceFull(forceIndexRefresh).scan(source, installed);
+                    List<MatchedApp> found = new CustomRepositoryScanner(context).setBypassFresh(forceReleases).setForceFull(forceIndexRefresh).scan(source, installed);
                     for (MatchedApp m : found) {
                         MatchStore.putManual(finalMap, m);
                     }
