@@ -1,0 +1,1 @@
+Fixed apps from the F-Droid and IzzyOnDroid indexes missing from the home screen and their updates not being detected. The full index is now used as a fallback if the lite index fails.

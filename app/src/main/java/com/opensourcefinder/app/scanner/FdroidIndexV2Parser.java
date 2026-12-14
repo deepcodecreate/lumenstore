@@ -100,7 +100,8 @@ public final class FdroidIndexV2Parser {
 
     public static boolean isV2(String indexUrl) {
         if (indexUrl == null) return false;
-        return stripQuery(indexUrl).endsWith("/index-v2.json");
+        String clean = stripQuery(indexUrl);
+        return clean.endsWith("/index-v2.json") || clean.endsWith("/index-lite-v2.json");
     }
 
     public static String baseOf(String indexUrl) {

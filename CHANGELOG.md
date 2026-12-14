@@ -2,6 +2,12 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.4-beta]
+
+### Fixed
+- Apps from the F-Droid and IzzyOnDroid indexes no longer disappear from the home screen and their updates are detected again. The new lite index was being read as an old format index, so nothing matched
+- If the lite index cannot be loaded for any reason, the full index is used instead of showing nothing
+
 ## [0.7.3-beta]
 
 ### Added

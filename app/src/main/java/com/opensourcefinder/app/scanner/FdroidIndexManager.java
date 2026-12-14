@@ -350,9 +350,14 @@ public class FdroidIndexManager {
                                 progress.onProgress(0, context.getString(R.string.fdroid_download_index, repo.name));
                             }
                             RepoDef matching = MirrorRepos.forMatching(context, repo);
-                            Map<String, MatchedApp> part = refreshAndMatch(installedApps, matching.indexUrl, matching.cacheKey,
-                                    percent -> reportIndexProgress(progress, percents, progressLock, repoIndex, percent, repo),
-                                    forceRefresh);
+                            DownloadProgress reporter = percent -> reportIndexProgress(progress, percents, progressLock, repoIndex, percent, repo);
+                            Map<String, MatchedApp> part;
+                            try {
+                                part = refreshAndMatch(installedApps, matching.indexUrl, matching.cacheKey, reporter, forceRefresh);
+                            } catch (Exception liteFailed) {
+                                if (matching == repo || stopRequested()) throw liteFailed;
+                                part = refreshAndMatch(installedApps, repo.indexUrl, repo.cacheKey, reporter, forceRefresh);
+                            }
                             resolveGithubReleases(part, forceRefresh);
                             reportIndexProgress(progress, percents, progressLock, repoIndex, 100, repo);
                             return part;
