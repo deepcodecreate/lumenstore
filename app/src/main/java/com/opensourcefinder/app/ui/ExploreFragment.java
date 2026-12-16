@@ -220,10 +220,7 @@ public class ExploreFragment extends Fragment {
         categoryBackCallback = new androidx.activity.OnBackPressedCallback(false) {
             @Override public void handleOnBackPressed() {
                 if (panelShown) {
-                    hideSearchPanel(true);
-                    if (searchInput != null) searchInput.clearFocus();
-                    hideKeyboard();
-                    updateBackState();
+                    clearSearch();
                     return;
                 }
                 if (activeCategoryApps == null && searchInput != null) clearSearch();
@@ -259,7 +256,6 @@ public class ExploreFragment extends Fragment {
         searchClear = view.findViewById(R.id.exploreSearchClear);
         searchIcon = view.findViewById(R.id.exploreSearchIcon);
         if (searchInput == null) return;
-        KeyboardFocusHelper.attach(searchInput);
         searchClear.setImageResource(TablerIconRes.get(requireContext(), "ic_x"));
         searchInput.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -282,7 +278,6 @@ public class ExploreFragment extends Fragment {
         searchInput.setOnFocusChangeListener((v, hasFocus) -> {
             animateSearchFocus(hasFocus);
             if (hasFocus) showSearchPanel();
-            else if (panelShown) hideSearchPanel(true);
             updateBackState();
         });
         searchInput.setOnEditorActionListener((v, actionId, event) -> {
@@ -323,6 +318,7 @@ public class ExploreFragment extends Fragment {
     }
 
     private void showSearchPanel() {
+        setBottomNavHidden(true);
         if (panelShown || searchPanel == null || panelContent == null || !isAdded()) return;
         panelShown = true;
         renderPanel(currentQuery());
@@ -356,6 +352,7 @@ public class ExploreFragment extends Fragment {
     }
 
     private void hideSearchPanel(boolean animate) {
+        setBottomNavHidden(false);
         if (!panelShown || searchPanel == null) return;
         panelShown = false;
         suggestGeneration++;
@@ -567,7 +564,7 @@ public class ExploreFragment extends Fragment {
         final String value = text == null ? "" : text.trim();
         hideSearchPanel(true);
         if (value.isEmpty()) {
-            if (searchInput != null) searchInput.clearFocus();
+            if (searchInput != null) releaseSearchFocus();
             hideKeyboard();
             updateBackState();
             return;
@@ -576,7 +573,7 @@ public class ExploreFragment extends Fragment {
         if (searchInput != null) {
             searchInput.setText(value);
             searchInput.setSelection(value.length());
-            searchInput.clearFocus();
+            releaseSearchFocus();
         }
         if (pendingFilter != null) searchHandler.removeCallbacks(pendingFilter);
         applyFilter(value);
@@ -588,7 +585,7 @@ public class ExploreFragment extends Fragment {
         hideSearchPanel(true);
         if (searchInput != null) {
             searchInput.setText("");
-            searchInput.clearFocus();
+            releaseSearchFocus();
         }
         if (pendingFilter != null) searchHandler.removeCallbacks(pendingFilter);
         hideKeyboard();
@@ -628,16 +625,29 @@ public class ExploreFragment extends Fragment {
         if (categoryBackCallback == null) return;
         boolean hasText = searchInput != null && searchInput.getText() != null && searchInput.getText().length() > 0;
         boolean focused = searchInput != null && searchInput.hasFocus();
-        categoryBackCallback.setEnabled(activeCategoryApps != null || hasText || focused);
+        categoryBackCallback.setEnabled(panelShown || activeCategoryApps != null || hasText || focused);
     }
 
     private void clearSearch() {
         if (searchInput == null) return;
         hideSearchPanel(true);
         if (searchInput.getText() != null && searchInput.getText().length() > 0) searchInput.setText("");
-        searchInput.clearFocus();
+        releaseSearchFocus();
         hideKeyboard();
         updateBackState();
+    }
+
+    private void releaseSearchFocus() {
+        if (searchInput == null) return;
+        searchInput.setFocusableInTouchMode(false);
+        searchInput.clearFocus();
+        searchInput.setFocusableInTouchMode(true);
+    }
+
+    private void setBottomNavHidden(boolean hidden) {
+        if (getActivity() instanceof com.opensourcefinder.app.MainActivity) {
+            ((com.opensourcefinder.app.MainActivity) getActivity()).setNavVisible(!hidden);
+        }
     }
 
     private void hideKeyboard() {
@@ -748,6 +758,7 @@ public class ExploreFragment extends Fragment {
 
     @Override public void onHiddenChanged(boolean hidden) {
         super.onHiddenChanged(hidden);
+        if (hidden && panelShown) clearSearch();
         if (hidden) stopHeroAuto();
         else startHeroAuto();
         if (!hidden) {

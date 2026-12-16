@@ -210,11 +210,14 @@ public class MainActivity extends BaseActivity {
         showTab(back);
     }
 
-    private void setNavVisible(boolean visible) {
+    public void setNavVisible(boolean visible) {
         View nav = findViewById(R.id.bottomNav);
         if (nav == null) return;
-        if (visible && nav.getVisibility() == View.VISIBLE && nav.getTranslationY() == 0f) return;
         nav.animate().cancel();
+        if (visible && nav.getVisibility() == View.VISIBLE && nav.getTranslationY() == 0f) {
+            nav.setAlpha(1f);
+            return;
+        }
         long duration = MotionHelper.getDuration(this, 320, 460);
         if (duration == 0L) {
             nav.setVisibility(visible ? View.VISIBLE : View.GONE);
