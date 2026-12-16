@@ -402,4 +402,26 @@
             android:visibility="gone" />
         </FrameLayout>
     </com.opensourcefinder.app.ui.MaterialRefreshLayout>
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/exploreSearchPanel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="?attr/colorSurface"
+        android:clickable="true"
+        android:clipToPadding="false"
+        android:elevation="6dp"
+        android:focusable="true"
+        android:overScrollMode="never"
+        android:visibility="gone"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+        <LinearLayout
+            android:id="@+id/searchPanelContent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="12dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="120dp" />
+    </androidx.core.widget.NestedScrollView>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

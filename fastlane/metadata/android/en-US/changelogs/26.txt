@@ -1,0 +1,1 @@
+New animated search with suggestions, recent searches and categories. Anti-features no longer appear under the loading screen of detail pages and are collapsed by default.

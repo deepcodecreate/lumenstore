@@ -917,4 +917,13 @@ This will replace your current app list and repositories with this backup. Conti
     <string name="developer_apps_button">All apps by %1$s (%2$d)</string>
     <string name="developer_apps_title">Apps by %1$s</string>
     <string name="developer_apps_empty">No other apps found for this developer</string>
+    <string name="search_recent">Recent searches</string>
+    <string name="search_clear_recent">Clear</string>
+    <string name="search_browse_categories">Browse categories</string>
+    <string name="search_suggestions">Suggestions</string>
+    <string name="search_for_query">Search for “%1$s”</string>
+    <string name="search_category_count">%1$d apps</string>
+    <string name="search_no_suggestions">No matching apps. Try another word.</string>
+    <string name="search_hint_start">Type an app name, a topic or a developer</string>
+    <string name="search_suggestion_category">Category</string>
 </resources>

@@ -126,6 +126,14 @@ public class ExploreFragment extends Fragment {
     private ImageView searchIcon;
     private com.google.android.material.card.MaterialCardView searchCard;
     private android.animation.ValueAnimator searchStrokeAnimator;
+    private static final String SEARCH_PREFS = "explore_search";
+    private static final int MAX_RECENT = 8;
+    private View searchPanel;
+    private LinearLayout panelContent;
+    private boolean panelShown;
+    private long suggestGeneration;
+    private Runnable pendingSuggest;
+    private final List<CategoryEntry> flatCategories = new ArrayList<>();
     private boolean entrancePlayed = false;
 
     private View root;
@@ -211,6 +219,13 @@ public class ExploreFragment extends Fragment {
 
         categoryBackCallback = new androidx.activity.OnBackPressedCallback(false) {
             @Override public void handleOnBackPressed() {
+                if (panelShown) {
+                    hideSearchPanel(true);
+                    if (searchInput != null) searchInput.clearFocus();
+                    hideKeyboard();
+                    updateBackState();
+                    return;
+                }
                 if (activeCategoryApps == null && searchInput != null) clearSearch();
                 else exitCategory();
             }
@@ -223,6 +238,10 @@ public class ExploreFragment extends Fragment {
 
     @Override public void onDestroyView() {
         if (pendingFilter != null) searchHandler.removeCallbacks(pendingFilter);
+        if (pendingSuggest != null) searchHandler.removeCallbacks(pendingSuggest);
+        panelShown = false;
+        searchPanel = null;
+        panelContent = null;
         if (searchStrokeAnimator != null) searchStrokeAnimator.cancel();
         DownloadTracker.get().removeGlobalListener(downloadSyncListener);
         stopHeroAuto();
@@ -248,6 +267,11 @@ public class ExploreFragment extends Fragment {
                 final String value = s == null ? "" : s.toString();
                 setSearchClearVisible(!value.isEmpty());
                 if (pendingFilter != null) searchHandler.removeCallbacks(pendingFilter);
+                if (panelShown) {
+                    if (value.trim().isEmpty()) renderPanel("");
+                    else scheduleSuggestions(value.trim(), 70L);
+                    if (!value.isEmpty()) return;
+                }
                 pendingFilter = () -> applyFilter(value);
                 searchHandler.postDelayed(pendingFilter, value.isEmpty() ? 0L : 140L);
             }
@@ -257,13 +281,13 @@ public class ExploreFragment extends Fragment {
         });
         searchInput.setOnFocusChangeListener((v, hasFocus) -> {
             animateSearchFocus(hasFocus);
+            if (hasFocus) showSearchPanel();
+            else if (panelShown) hideSearchPanel(true);
             updateBackState();
         });
         searchInput.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
-                if (pendingFilter != null) searchHandler.removeCallbacks(pendingFilter);
-                applyFilter(searchInput.getText() == null ? "" : searchInput.getText().toString());
-                hideKeyboard();
+                submitSearch(currentQuery());
                 return true;
             }
             return false;
@@ -273,6 +297,7 @@ public class ExploreFragment extends Fragment {
             searchInput.setText("");
             searchInput.requestFocus();
         });
+        setupSearchPanel(view);
         if (searchRecycler != null) {
             searchRecycler.addOnScrollListener(new RecyclerView.OnScrollListener() {
                 @Override public void onScrollStateChanged(@NonNull RecyclerView rv, int newState) {
@@ -280,6 +305,323 @@ public class ExploreFragment extends Fragment {
                 }
             });
         }
+    }
+
+    private void setupSearchPanel(View view) {
+        searchPanel = view.findViewById(R.id.exploreSearchPanel);
+        panelContent = view.findViewById(R.id.searchPanelContent);
+        if (searchPanel instanceof androidx.core.widget.NestedScrollView) {
+            ((androidx.core.widget.NestedScrollView) searchPanel).setOnScrollChangeListener(
+                    (androidx.core.widget.NestedScrollView.OnScrollChangeListener) (v, x, y, ox, oy) -> {
+                        if (Math.abs(y - oy) > 6) hideKeyboard();
+                    });
+        }
+    }
+
+    private String currentQuery() {
+        return searchInput == null || searchInput.getText() == null ? "" : searchInput.getText().toString();
+    }
+
+    private void showSearchPanel() {
+        if (panelShown || searchPanel == null || panelContent == null || !isAdded()) return;
+        panelShown = true;
+        renderPanel(currentQuery());
+        searchPanel.animate().cancel();
+        searchPanel.setAlpha(0f);
+        searchPanel.setVisibility(View.VISIBLE);
+        searchPanel.scrollTo(0, 0);
+        final long duration = MotionHelper.getDuration(requireContext(), 320, 460);
+        searchPanel.post(() -> {
+            if (!panelShown || searchPanel == null || !isAdded()) return;
+            searchPanel.setAlpha(1f);
+            if (duration > 0 && searchCard != null && searchPanel.getWidth() > 0) {
+                try {
+                    int[] card = new int[2];
+                    int[] panel = new int[2];
+                    searchCard.getLocationOnScreen(card);
+                    searchPanel.getLocationOnScreen(panel);
+                    int cx = card[0] - panel[0] + searchCard.getWidth() / 2;
+                    int cy = card[1] - panel[1] + searchCard.getHeight() / 2;
+                    float end = (float) Math.hypot(Math.max(cx, searchPanel.getWidth() - cx),
+                            Math.max(cy, searchPanel.getHeight() - cy));
+                    android.animation.Animator reveal = android.view.ViewAnimationUtils.createCircularReveal(searchPanel, cx, cy, 0f, end);
+                    reveal.setDuration(duration);
+                    reveal.setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f));
+                    reveal.start();
+                } catch (IllegalStateException ignored) {
+                }
+            }
+            animatePanelChildren();
+        });
+    }
+
+    private void hideSearchPanel(boolean animate) {
+        if (!panelShown || searchPanel == null) return;
+        panelShown = false;
+        suggestGeneration++;
+        if (pendingSuggest != null) searchHandler.removeCallbacks(pendingSuggest);
+        final View panel = searchPanel;
+        panel.animate().cancel();
+        long duration = animate && isAdded() ? MotionHelper.getDuration(requireContext(), 160, 240) : 0L;
+        if (duration <= 0L) {
+            panel.setVisibility(View.GONE);
+            panel.setAlpha(1f);
+            return;
+        }
+        panel.animate().alpha(0f).setDuration(duration).withEndAction(() -> {
+            if (!panelShown) panel.setVisibility(View.GONE);
+            panel.setAlpha(1f);
+        }).start();
+    }
+
+    private void animatePanelChildren() {
+        if (panelContent == null) return;
+        for (int i = 0; i < panelContent.getChildCount(); i++) {
+            MotionHelper.animateEntrance(panelContent.getChildAt(i), i);
+        }
+    }
+
+    private void renderPanel(String query) {
+        if (panelContent == null) return;
+        String trimmed = query == null ? "" : query.trim();
+        if (trimmed.isEmpty()) {
+            suggestGeneration++;
+            renderInitialPanel();
+        } else {
+            scheduleSuggestions(trimmed, 0L);
+        }
+    }
+
+    private void scheduleSuggestions(final String query, long delayMs) {
+        if (pendingSuggest != null) searchHandler.removeCallbacks(pendingSuggest);
+        final long generation = ++suggestGeneration;
+        final List<ExploreApp> base = activeCategoryApps != null ? new ArrayList<>(activeCategoryApps) : new ArrayList<>(all);
+        pendingSuggest = () -> executor.execute(() -> {
+            List<ExploreApp> hits = fuzzy.search(base, query);
+            final List<ExploreApp> top = new ArrayList<>(hits.subList(0, Math.min(6, hits.size())));
+            ui(() -> {
+                if (generation != suggestGeneration || !panelShown) return;
+                renderSuggestions(query, top);
+            });
+        });
+        searchHandler.postDelayed(pendingSuggest, delayMs);
+    }
+
+    private void renderInitialPanel() {
+        if (panelContent == null || !isAdded()) return;
+        panelContent.removeAllViews();
+        LayoutInflater inflater = LayoutInflater.from(requireContext());
+        List<String> recent = loadRecent();
+        if (!recent.isEmpty()) {
+            addPanelHeader(inflater, getString(R.string.search_recent), getString(R.string.search_clear_recent), v -> {
+                clearRecent();
+                renderInitialPanel();
+                animatePanelChildren();
+            });
+            for (final String item : recent) {
+                addGlyphRow(inflater, "ic_history", item, null, v -> submitSearch(item));
+            }
+        }
+        if (activeCategoryApps == null && !flatCategories.isEmpty()) {
+            addPanelHeader(inflater, getString(R.string.search_browse_categories), null, null);
+            com.google.android.material.chip.ChipGroup group = new com.google.android.material.chip.ChipGroup(requireContext());
+            int gap = Math.round(8f * getResources().getDisplayMetrics().density);
+            group.setChipSpacingHorizontal(gap);
+            int shown = 0;
+            for (final CategoryEntry entry : flatCategories) {
+                if (shown++ >= 18) break;
+                com.google.android.material.chip.Chip chip = (com.google.android.material.chip.Chip) inflater.inflate(R.layout.item_search_chip, group, false);
+                chip.setText(entry.title);
+                if (entry.icon != 0) {
+                    chip.setChipIconResource(entry.icon);
+                    chip.setChipIconVisible(true);
+                }
+                chip.setOnClickListener(v -> openCategoryFromSearch(entry));
+                group.addView(chip);
+            }
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.setMarginStart(gap);
+            params.setMarginEnd(gap);
+            panelContent.addView(group, params);
+        }
+        if (panelContent.getChildCount() == 0) {
+            TextView hint = new TextView(requireContext());
+            hint.setText(R.string.search_hint_start);
+            hint.setGravity(android.view.Gravity.CENTER);
+            hint.setPadding(0, Math.round(48f * getResources().getDisplayMetrics().density), 0, 0);
+            hint.setTextColor(com.google.android.material.color.MaterialColors.getColor(hint,
+                    com.google.android.material.R.attr.colorOnSurfaceVariant));
+            panelContent.addView(hint, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+    }
+
+    private void renderSuggestions(final String query, List<ExploreApp> apps) {
+        if (panelContent == null || !isAdded()) return;
+        panelContent.removeAllViews();
+        LayoutInflater inflater = LayoutInflater.from(requireContext());
+        addGlyphRow(inflater, "ic_search", getString(R.string.search_for_query, query), null, v -> submitSearch(query));
+        String lower = query.toLowerCase(Locale.ROOT);
+        int recents = 0;
+        for (final String item : loadRecent()) {
+            if (recents >= 2) break;
+            if (item.toLowerCase(Locale.ROOT).startsWith(lower) && !item.equalsIgnoreCase(query)) {
+                addGlyphRow(inflater, "ic_history", item, null, v -> submitSearch(item));
+                recents++;
+            }
+        }
+        if (activeCategoryApps == null) {
+            int shown = 0;
+            for (final CategoryEntry entry : flatCategories) {
+                if (shown >= 3) break;
+                if (entry.title != null && entry.title.toLowerCase(Locale.ROOT).contains(lower)) {
+                    View row = inflater.inflate(R.layout.item_search_suggestion, panelContent, false);
+                    ImageView icon = row.findViewById(R.id.suggestionIcon);
+                    icon.setImageResource(entry.icon != 0 ? entry.icon : TablerIconRes.get(requireContext(), "ic_search"));
+                    styleGlyph(icon);
+                    ((TextView) row.findViewById(R.id.suggestionTitle)).setText(entry.title);
+                    ((TextView) row.findViewById(R.id.suggestionSubtitle)).setText(
+                            getString(R.string.search_category_count, entry.apps.size()));
+                    ((ImageView) row.findViewById(R.id.suggestionAction)).setImageResource(TablerIconRes.get(requireContext(), "ic_chevron_right"));
+                    row.setOnClickListener(v -> openCategoryFromSearch(entry));
+                    panelContent.addView(row);
+                    shown++;
+                }
+            }
+        }
+        if (apps.isEmpty()) {
+            TextView none = new TextView(requireContext());
+            none.setText(R.string.search_no_suggestions);
+            none.setGravity(android.view.Gravity.CENTER);
+            none.setPadding(0, Math.round(28f * getResources().getDisplayMetrics().density), 0, 0);
+            none.setTextColor(com.google.android.material.color.MaterialColors.getColor(none,
+                    com.google.android.material.R.attr.colorOnSurfaceVariant));
+            panelContent.addView(none, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else {
+            addPanelHeader(inflater, getString(R.string.search_suggestions), null, null);
+            for (final ExploreApp app : apps) {
+                View row = inflater.inflate(R.layout.item_search_suggestion, panelContent, false);
+                ImageView icon = row.findViewById(R.id.suggestionIcon);
+                androidx.core.widget.ImageViewCompat.setImageTintList(icon, null);
+                icon.setPadding(0, 0, 0, 0);
+                if (app.getIconUrl() != null) IconLoader.load(icon, app.getIconUrl());
+                else icon.setImageDrawable(IconLoader.empty(requireContext()));
+                ((TextView) row.findViewById(R.id.suggestionTitle)).setText(app.getName() != null ? app.getName() : app.getPackageName());
+                String sub = app.getRepoName() != null ? app.getRepoName() : "";
+                if (app.getSummary() != null && !app.getSummary().isEmpty()) sub += (sub.isEmpty() ? "" : " \u00b7 ") + app.getSummary();
+                ((TextView) row.findViewById(R.id.suggestionSubtitle)).setText(sub);
+                ((ImageView) row.findViewById(R.id.suggestionAction)).setImageResource(TablerIconRes.get(requireContext(), "ic_chevron_right"));
+                row.setOnClickListener(v -> {
+                    AppPreferences.performHaptic(v);
+                    saveRecent(query);
+                    hideKeyboard();
+                    openDetail(app);
+                });
+                panelContent.addView(row);
+            }
+        }
+        panelContent.setAlpha(0.35f);
+        panelContent.animate().alpha(1f).setDuration(MotionHelper.getDuration(requireContext(), 140, 200)).start();
+    }
+
+    private void addPanelHeader(LayoutInflater inflater, String title, String action, View.OnClickListener listener) {
+        View header = inflater.inflate(R.layout.item_search_panel_header, panelContent, false);
+        ((TextView) header.findViewById(R.id.panelHeaderTitle)).setText(title);
+        TextView actionView = header.findViewById(R.id.panelHeaderAction);
+        if (action != null && listener != null) {
+            actionView.setText(action);
+            actionView.setVisibility(View.VISIBLE);
+            actionView.setOnClickListener(listener);
+        }
+        panelContent.addView(header);
+    }
+
+    private void addGlyphRow(LayoutInflater inflater, String iconName, String title, String subtitle, View.OnClickListener listener) {
+        View row = inflater.inflate(R.layout.item_search_suggestion, panelContent, false);
+        ImageView icon = row.findViewById(R.id.suggestionIcon);
+        icon.setImageResource(TablerIconRes.get(requireContext(), iconName));
+        styleGlyph(icon);
+        ((TextView) row.findViewById(R.id.suggestionTitle)).setText(title);
+        TextView sub = row.findViewById(R.id.suggestionSubtitle);
+        if (subtitle == null) sub.setVisibility(View.GONE);
+        else sub.setText(subtitle);
+        ((ImageView) row.findViewById(R.id.suggestionAction)).setImageResource(TablerIconRes.get(requireContext(), "ic_chevron_right"));
+        row.setOnClickListener(v -> {
+            AppPreferences.performHaptic(v);
+            listener.onClick(v);
+        });
+        panelContent.addView(row);
+    }
+
+    private void styleGlyph(ImageView icon) {
+        int pad = Math.round(11f * getResources().getDisplayMetrics().density);
+        icon.setPadding(pad, pad, pad, pad);
+        int tint = com.google.android.material.color.MaterialColors.getColor(icon,
+                com.google.android.material.R.attr.colorOnSurfaceVariant);
+        androidx.core.widget.ImageViewCompat.setImageTintList(icon, android.content.res.ColorStateList.valueOf(tint));
+    }
+
+    private void submitSearch(String text) {
+        final String value = text == null ? "" : text.trim();
+        hideSearchPanel(true);
+        if (value.isEmpty()) {
+            if (searchInput != null) searchInput.clearFocus();
+            hideKeyboard();
+            updateBackState();
+            return;
+        }
+        saveRecent(value);
+        if (searchInput != null) {
+            searchInput.setText(value);
+            searchInput.setSelection(value.length());
+            searchInput.clearFocus();
+        }
+        if (pendingFilter != null) searchHandler.removeCallbacks(pendingFilter);
+        applyFilter(value);
+        hideKeyboard();
+        updateBackState();
+    }
+
+    private void openCategoryFromSearch(CategoryEntry entry) {
+        hideSearchPanel(true);
+        if (searchInput != null) {
+            searchInput.setText("");
+            searchInput.clearFocus();
+        }
+        if (pendingFilter != null) searchHandler.removeCallbacks(pendingFilter);
+        hideKeyboard();
+        showCategory(entry.title, entry.apps);
+    }
+
+    private List<String> loadRecent() {
+        List<String> result = new ArrayList<>();
+        if (!isAdded()) return result;
+        String raw = requireContext().getSharedPreferences(SEARCH_PREFS, android.content.Context.MODE_PRIVATE).getString("recent", "");
+        for (String item : raw.split("\n")) {
+            if (!item.trim().isEmpty()) result.add(item.trim());
+        }
+        return result;
+    }
+
+    private void saveRecent(String query) {
+        if (!isAdded() || query == null || query.trim().isEmpty()) return;
+        String value = query.trim().replace("\n", " ");
+        List<String> list = loadRecent();
+        for (int i = list.size() - 1; i >= 0; i--) {
+            if (list.get(i).equalsIgnoreCase(value)) list.remove(i);
+        }
+        list.add(0, value);
+        while (list.size() > MAX_RECENT) list.remove(list.size() - 1);
+        requireContext().getSharedPreferences(SEARCH_PREFS, android.content.Context.MODE_PRIVATE)
+                .edit().putString("recent", android.text.TextUtils.join("\n", list)).apply();
+    }
+
+    private void clearRecent() {
+        if (!isAdded()) return;
+        requireContext().getSharedPreferences(SEARCH_PREFS, android.content.Context.MODE_PRIVATE)
+                .edit().remove("recent").apply();
     }
 
     private void updateBackState() {
@@ -291,6 +633,7 @@ public class ExploreFragment extends Fragment {
 
     private void clearSearch() {
         if (searchInput == null) return;
+        hideSearchPanel(true);
         if (searchInput.getText() != null && searchInput.getText().length() > 0) searchInput.setText("");
         searchInput.clearFocus();
         hideKeyboard();
@@ -704,6 +1047,8 @@ public class ExploreFragment extends Fragment {
         for (CategoryEntry entry : primary) if (!entry.apps.isEmpty()) entries.add(entry);
         for (CategoryEntry entry : extra) if (!entry.apps.isEmpty()) entries.add(entry);
         Collections.sort(entries, (x, y) -> Integer.compare(y.apps.size(), x.apps.size()));
+        flatCategories.clear();
+        flatCategories.addAll(entries);
 
         List<CategoryGroup> groups = createGroups();
         CategoryGroup fallbackGroup = groups.get(groups.size() - 1);
@@ -859,6 +1204,7 @@ public class ExploreFragment extends Fragment {
 
     public void resetToInitialState() {
         if (!isAdded() || root == null) return;
+        hideSearchPanel(false);
         if (searchRecycler != null && searchRecycler.getVisibility() == View.VISIBLE
                 || activeCategoryApps != null) {
             exitCategory();

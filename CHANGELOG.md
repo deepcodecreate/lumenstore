@@ -2,6 +2,14 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.5-beta]
+
+### Added
+- A new search experience on Explore. Tapping the search bar opens a panel with a circular reveal animation. It shows recent searches and category chips, and as you type it suggests matching apps, categories and earlier searches. Pick a suggestion to open an app or a category, or press search to see all results
+
+### Fixed
+- Anti-features no longer show up under the loading screen on detail pages. They load together with the rest of the information and are collapsed by default
+
 ## [0.7.4-beta]
 
 ### Fixed

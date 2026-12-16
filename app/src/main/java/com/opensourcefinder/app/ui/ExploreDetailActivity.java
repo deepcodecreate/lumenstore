@@ -93,11 +93,10 @@ public class ExploreDetailActivity extends BaseActivity {
     private MaterialToolbar toolbar;
     private boolean versionsExpanded;
     private boolean linksExpanded;
-    private boolean antiFeaturesExpanded = true;
+    private boolean antiFeaturesExpanded = false;
     private boolean statsAnimated;
     private boolean actionsAnimEnabled;
     private boolean actionsTransitionPending;
-    private boolean antiFeaturesAnimated;
     private boolean developerRequested;
     private long downloadCount;
     private String downloadSource;
@@ -200,6 +199,8 @@ public class ExploreDetailActivity extends BaseActivity {
         if (gateActive) {
             gateHandler.postDelayed(overlayRunnable, 350L);
             gateHandler.postDelayed(revealRunnable, 9000L);
+        } else {
+            wiggleAntiFeaturesIcon();
         }
     }
 
@@ -252,6 +253,7 @@ public class ExploreDetailActivity extends BaseActivity {
                 child.setAlpha(1f);
             }
         }
+        wiggleAntiFeaturesIcon();
     }
 
     private void loadDeveloperApps() {
@@ -959,10 +961,6 @@ public class ExploreDetailActivity extends BaseActivity {
             @Override public boolean isExpanded() { return antiFeaturesExpanded; }
             @Override public void setExpanded(boolean expanded) { antiFeaturesExpanded = expanded; }
         });
-        if (!antiFeaturesAnimated) {
-            antiFeaturesAnimated = true;
-            animateAntiFeaturesIn(card, icon);
-        }
     }
 
     private String antiFeatureIcon(String feature) {
@@ -1056,23 +1054,16 @@ public class ExploreDetailActivity extends BaseActivity {
         container.addView(row);
     }
 
-    private void animateAntiFeaturesIn(View card, View icon) {
-        long duration = MotionHelper.getDuration(this, 380, 560);
-        if (duration <= 0) return;
-        card.setAlpha(0f);
-        card.setTranslationY(18f * getResources().getDisplayMetrics().density);
-        card.animate().alpha(1f).translationY(0f)
-                .setStartDelay(260)
-                .setDuration(duration)
-                .setInterpolator(MotionHelper.getInterpolator(this))
-                .withEndAction(() -> {
-                    if (icon == null) return;
-                    android.animation.ObjectAnimator wiggle = android.animation.ObjectAnimator.ofFloat(
-                            icon, View.ROTATION, 0f, -14f, 12f, -8f, 5f, 0f);
-                    wiggle.setDuration(duration + 200);
-                    wiggle.start();
-                })
-                .start();
+    private void wiggleAntiFeaturesIcon() {
+        View icon = findViewById(R.id.exploreDetailAntiFeaturesIcon);
+        View card = findViewById(R.id.exploreDetailAntiFeaturesCard);
+        if (icon == null || card == null || card.getVisibility() != View.VISIBLE
+                || AppPreferences.isReduceMotion(this)) return;
+        android.animation.ObjectAnimator wiggle = android.animation.ObjectAnimator.ofFloat(
+                icon, View.ROTATION, 0f, -14f, 12f, -8f, 5f, 0f);
+        wiggle.setDuration(640);
+        wiggle.setStartDelay(520);
+        wiggle.start();
     }
 
     private void bindDonate() {

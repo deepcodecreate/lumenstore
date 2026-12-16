@@ -916,4 +916,13 @@
     <string name="developer_apps_button">تمام برنامه‌های %1$s (%2$d)</string>
     <string name="developer_apps_title">برنامه‌های %1$s</string>
     <string name="developer_apps_empty">برنامهٔ دیگری از این سازنده پیدا نشد</string>
+    <string name="search_recent">جستجوهای اخیر</string>
+    <string name="search_clear_recent">پاک کردن</string>
+    <string name="search_browse_categories">مرور دسته‌بندی‌ها</string>
+    <string name="search_suggestions">پیشنهادها</string>
+    <string name="search_for_query">جستجوی «%1$s»</string>
+    <string name="search_category_count">%1$d برنامه</string>
+    <string name="search_no_suggestions">برنامه‌ای پیدا نشد. کلمهٔ دیگری را امتحان کن.</string>
+    <string name="search_hint_start">نام برنامه، موضوع یا سازنده را بنویس</string>
+    <string name="search_suggestion_category">دسته‌بندی</string>
 </resources>
