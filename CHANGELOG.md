@@ -2,6 +2,15 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.7-beta]
+
+### Fixed
+- Icons and screenshots of F-Droid apps that failed to load now fall back to the official F-Droid mirrors, IzzyOnDroid images fall back to its alternate host, and images hosted on raw.githubusercontent.com fall back to jsDelivr. This is the same mirror switching the F-Droid app does, so apps that showed an empty icon or no screenshots on networks where f-droid.org or GitHub is slow or blocked now load
+- The slide-down menu on the home screen could show an incomplete card after a refresh: the counters or the update button were missing, or rows stayed invisible. The card now updates its counters and actions in place when a scan finishes, without closing the sections you opened, and no row can stay hidden
+
+### Changed
+- The Explore hero slider now introduces Terbian, KernelPatch and GhostIde. Pond and Proxy Share were removed from it
+
 ## [0.7.5-beta]
 
 ### Added

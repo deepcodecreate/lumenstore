@@ -129,8 +129,8 @@ To sign release builds in CI, add these repository secrets:
 To publish a release:
 
 ```bash
-git tag v0.7.5-beta
-git push origin v0.7.5-beta
+git tag v0.7.7-beta
+git push origin v0.7.7-beta
 ```
 
 ## Tech stack

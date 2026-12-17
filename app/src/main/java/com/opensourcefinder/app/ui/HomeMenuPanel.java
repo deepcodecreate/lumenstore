@@ -91,6 +91,7 @@ public final class HomeMenuPanel {
         addStats(container, c);
         for (Action action : c.actions) addAction(container, action);
         if (!c.actions.isEmpty()) addDivider(container);
+        container.setTag(container.getChildCount());
         final List<Section> sections = new ArrayList<>();
         sections.add(radioSection(container, c.sortTitle, "ic_arrows_sort", c.sortLabels, c.sortSelected, c.onSort));
         sections.add(radioSection(container, c.sourceTitle, "ic_cloud", c.sourceLabels, c.sourceSelected, c.onSource));
@@ -105,6 +106,32 @@ public final class HomeMenuPanel {
                 toggle(container, section, expand);
             });
         }
+    }
+
+    /**
+     * Rebuilds only the counters and the action rows of an already populated panel, so the card never
+     * shows stale or missing numbers after a refresh while the expanded sections stay where they are.
+     */
+    public static void refreshTop(LinearLayout container, Config c) {
+        Object tag = container.getTag();
+        if (!(tag instanceof Integer) || container.getChildCount() == 0) {
+            populate(container, c);
+            return;
+        }
+        int oldTop = Math.min((Integer) tag, container.getChildCount());
+        LinearLayout scratch = new LinearLayout(container.getContext());
+        scratch.setOrientation(LinearLayout.VERTICAL);
+        addStats(scratch, c);
+        for (Action action : c.actions) addAction(scratch, action);
+        if (!c.actions.isEmpty()) addDivider(scratch);
+        for (int i = 0; i < oldTop; i++) container.removeViewAt(0);
+        int newTop = scratch.getChildCount();
+        for (int i = 0; i < newTop; i++) {
+            View child = scratch.getChildAt(0);
+            scratch.removeViewAt(0);
+            container.addView(child, i);
+        }
+        container.setTag(newTop);
     }
 
     private static GradientDrawable roundedFill(Context context, int color, float radiusDp) {

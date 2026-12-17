@@ -28,6 +28,7 @@ import okhttp3.OkHttpClient;
 public final class HttpClients {
     private static final OkHttpClient SHARED = new OkHttpClient.Builder()
             .dns(AppDns.INSTANCE)
+            .addInterceptor(new ImageMirrorInterceptor())
             .followRedirects(true)
             .followSslRedirects(true)
             .build();

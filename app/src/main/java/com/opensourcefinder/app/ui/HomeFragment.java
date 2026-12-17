@@ -452,6 +452,7 @@ public class HomeFragment extends Fragment {
         if (heroInstallMode) {
             heroTitle.setText(getString(R.string.home_hero_restore, pendingRestoreCount));
         }
+        refreshOpenHomeMenu();
         if (updateAllButtonView != null) {
             if (updateAllButtonView instanceof com.google.android.material.button.MaterialButton) {
                 ((com.google.android.material.button.MaterialButton) updateAllButtonView)
@@ -747,6 +748,28 @@ public class HomeFragment extends Fragment {
         homeMenuOpen = true;
         HomeMenuPanel.populate(homeMenuContent, buildMenuConfig());
         revealPanel(homeMenuPanel, homeMenuCard, homeMenuArrow, moreButtonView, 280, 14f);
+        settleMenuChildren();
+    }
+
+    private void refreshOpenHomeMenu() {
+        if (!homeMenuOpen || homeMenuContent == null || !isAdded()) return;
+        HomeMenuPanel.refreshTop(homeMenuContent, buildMenuConfig());
+        settleMenuChildren();
+    }
+
+    private void settleMenuChildren() {
+        final android.widget.LinearLayout content = homeMenuContent;
+        if (content == null) return;
+        long wait = MotionHelper.getDuration(requireContext(), 260, 420) + 70L + content.getChildCount() * 45L + 80L;
+        content.postDelayed(() -> {
+            if (homeMenuContent != content) return;
+            for (int i = 0; i < content.getChildCount(); i++) {
+                View child = content.getChildAt(i);
+                child.animate().cancel();
+                child.setAlpha(1f);
+                child.setTranslationY(0f);
+            }
+        }, wait);
     }
 
     private void hideHomeMenu() {
@@ -2085,6 +2108,7 @@ public class HomeFragment extends Fragment {
         scanIconSpin = null;
         scanPanelOpen = false;
         homeMenuOpen = false;
+        if (homeMenuContent != null) homeMenuContent.removeAllViews();
         DownloadTracker.get().removeGlobalListener(homeDownloadListener);
         mainHandler.removeCallbacksAndMessages(null);
         refreshQueued = false;

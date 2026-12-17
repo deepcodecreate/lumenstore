@@ -1620,7 +1620,21 @@ public class ExploreFragment extends Fragment {
 
     @Nullable
     private ExploreApp findLumenApp(String token) {
-        for (ExploreApp app : lumenApps) {
+        ExploreApp match = findAppByToken(lumenApps, token);
+        if (match != null) return match;
+        // Some Lumen apps (for example GhostIde) are published without the "Lumen" category,
+        // so fall back to the whole catalog instead of silently dropping their slide.
+        List<ExploreApp> own = new ArrayList<>();
+        for (ExploreApp app : all) {
+            String source = app.getSourceUrl() == null ? "" : app.getSourceUrl().toLowerCase(Locale.ROOT);
+            if (source.contains("github.com/deepcodecreate/")) own.add(app);
+        }
+        return findAppByToken(own, token);
+    }
+
+    @Nullable
+    private static ExploreApp findAppByToken(List<ExploreApp> apps, String token) {
+        for (ExploreApp app : apps) {
             String name = app.getName() == null ? "" : app.getName().toLowerCase(Locale.ROOT);
             String pkg = app.getPackageName() == null ? "" : app.getPackageName().toLowerCase(Locale.ROOT);
             if (name.contains(token) || pkg.contains(token)) return app;
@@ -1633,8 +1647,8 @@ public class ExploreFragment extends Fragment {
         List<HeroSlide> slides = new ArrayList<>();
         String count = all.isEmpty() ? "" : getString(R.string.apps_found, all.size());
         slides.add(new HeroSlide(null, getString(R.string.lumen_store_tagline), count));
-        String[] tokens = {"terbian", "pond", "proxy"};
-        int[] summaries = {R.string.hero_terbian_summary, R.string.hero_pond_summary, R.string.hero_proxy_share_summary};
+        String[] tokens = {"terbian", "kernel", "ghostide"};
+        int[] summaries = {R.string.hero_terbian_summary, R.string.hero_kernel_summary, R.string.hero_ghostide_summary};
         for (int i = 0; i < tokens.length; i++) {
             ExploreApp match = findLumenApp(tokens[i]);
             if (match != null) slides.add(new HeroSlide(match, match.getName(), getString(summaries[i])));
