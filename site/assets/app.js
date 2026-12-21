@@ -10,12 +10,18 @@ const CFG = {
   channel: "deepcodecreate",
 };
 const RAW_BASE = "https://raw.githubusercontent.com/deepcodecreate/lumenrepo/main";
-const SOURCES = [
-  { url: RAW_BASE + "/index-v2.json", live: true },
-  { url: "https://cdn.jsdelivr.net/gh/deepcodecreate/lumenrepo@main/index-v2.json", live: false },
-  { url: "data/lumen-index-v2.json", live: false },
+/* Catalogues mirrored in deepcodecreate/lumenrepo. Order = priority when one app is listed in several of them. */
+const CATALOGS = [
+  { id: "lumen", label: "Lumen", file: "index-v2.json", fallback: "data/lumen-index-v2.json", ttl: 4 * 60 * 1000, big: false },
+  { id: "izzy", label: "IzzyOnDroid", file: "izzy/index-lite-v2.json", ttl: 30 * 60 * 1000, big: true },
+  { id: "fdroid", label: "F-Droid", file: "fdroid/index-lite-v2.json", ttl: 30 * 60 * 1000, big: true },
 ];
-const REFRESH_MS = 4 * 60 * 1000;
+const sourcesOf = (c) => [
+  { url: RAW_BASE + "/" + c.file, live: true },
+  { url: "https://cdn.jsdelivr.net/gh/deepcodecreate/lumenrepo@main/" + c.file, live: false },
+  ...(c.fallback ? [{ url: c.fallback, live: false }] : []),
+];
+const srcLabel = (id) => (CATALOGS.find((c) => c.id === id) || {}).label || id;
 
 /* ───────────── Language and theme ───────────── */
 const root = document.documentElement;
@@ -35,7 +41,7 @@ const store = {
 function setTheme(theme) {
   root.dataset.theme = theme; store.set("lumen-theme", theme);
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = theme === "light" ? "#f6faf8" : "#060809";
+  if (m) m.content = theme === "light" ? "#f6f1e3" : "#1d231c";
 }
 function switchLang() { store.set("lumen-lang", LANG === "fa" ? "en" : "fa"); location.reload(); }
 
@@ -45,7 +51,7 @@ const PKG_RE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/;
 const safeUrl = (u) => { try { const x = new URL(u, location.href); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
 const siteLink = (pkg) => `${CFG.site}app.html?id=${encodeURIComponent(pkg)}`;
 const deepLink = (pkg) => `${CFG.scheme}://app/${encodeURIComponent(pkg)}`;
-const TILE_COLORS = ["#4fd1c5", "#a8cbe4", "#d9a17c", "#b1ccc6", "#9cf6e1", "#e6b8a2", "#8fd0e8", "#c8e0b0"];
+const TILE_COLORS = ["#e3a89c", "#b8c2ab", "#e6c8b2", "#c9d0bd", "#d9a79a", "#cdb79b", "#a9b79f", "#e8b9a6"];
 const tileColor = (key) => { let x = 0; for (const c of key) x = (x * 31 + c.charCodeAt(0)) >>> 0; return TILE_COLORS[x % TILE_COLORS.length]; };
 const initials = (name) => {
   const parts = String(name || "?").trim().split(/[\s._-]+/).filter(Boolean);
@@ -241,19 +247,21 @@ function fetchGuard(url, { connectMs = 20000, stallMs = 30000 } = {}) {
   return fetch(url, { cache: "no-cache", signal: ctl.signal }).then((res) => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), stallMs); return { res, done }; }, (e) => { done(); throw e; });
 }
 
-/* The Lumen index is read live from GitHub on every visit and refreshed while the page stays open.
-   The jsDelivr copy and the build-time snapshot are only fallbacks, so adding an app never needs a site rebuild. */
+/* Lumen, IzzyOnDroid and F-Droid indexes are read live from the lumenrepo mirror on every visit and refreshed while the page stays open.
+   The jsDelivr copy (and, for Lumen, the build-time snapshot) are only fallbacks, so adding an app never needs a site rebuild. */
 const Index = (() => {
-  const st = { status: "idle", count: 0, error: null, errs: [], at: 0 };
-  let recs = new Map(), busy = false, started = false;
+  const st = { status: "idle", pending: false, count: 0, error: null, errs: [], at: 0, cats: {} };
+  for (const c of CATALOGS) st.cats[c.id] = { status: "idle", count: 0, error: null, errs: [], at: 0 };
+  const parsed = new Map(), busy = new Set();
+  let recs = new Map(), started = false;
   const listeners = new Set();
   const emit = () => { for (const f of listeners) { try { f(); } catch (e) { console.error(e); } } };
 
-  async function fetchJson() {
+  async function fetchJson(c) {
     const errs = [], stamp = Math.floor(Date.now() / 60000);
-    for (const s of SOURCES) {
+    for (const s of sourcesOf(c)) {
       try {
-        const g = await fetchGuard(s.live ? `${s.url}?v=${stamp}` : s.url);
+        const g = await fetchGuard(s.live ? `${s.url}?v=${stamp}` : s.url, c.big ? { connectMs: 30000, stallMs: 90000 } : undefined);
         try {
           if (!g.res.ok) throw new Error("HTTP " + g.res.status);
           const json = await g.res.json();
@@ -262,36 +270,67 @@ const Index = (() => {
         } finally { g.done(); }
       } catch (e) {
         let host = s.url; try { host = new URL(s.url, location.href).host; } catch { /* keep */ }
-        errs.push(`${host}: ${e && e.name === "AbortError" ? "timeout" : (e && e.message) || e}`);
+        errs.push(`${c.label} (${host}): ${e && e.name === "AbortError" ? "timeout" : (e && e.message) || e}`);
       }
     }
     const err = new Error(errs.join(" | ")); err.errs = errs; throw err;
   }
-  async function load() {
-    if (busy) return; busy = true;
-    if (!recs.size) { st.status = "loading"; emit(); }
+
+  function merge() {
+    const out = new Map();
+    for (const c of CATALOGS) {
+      const m = parsed.get(c.id); if (!m) continue;
+      for (const [pkg, r] of m) {
+        const prev = out.get(pkg);
+        if (!prev) { r.srcs = [c.id]; out.set(pkg, r); continue; }
+        prev.srcs.push(c.id);
+        for (const k of ["icon", "summary", "license", "source", "author", "website", "issues", "changelog"]) if (!prev[k] && r[k]) prev[k] = r[k];
+        if (!prev.cats.length && r.cats.length) prev.cats = r.cats;
+        if (!prev.versions.length && r.versions.length) prev.versions = r.versions;
+      }
+    }
+    recs = out;
+  }
+  function summarize() {
+    const cs = Object.values(st.cats);
+    st.pending = cs.some((x) => x.status === "idle" || x.status === "loading");
+    st.status = parsed.size ? "ready" : st.pending ? "loading" : "error";
+    st.count = recs.size;
+    st.errs = cs.flatMap((x) => (x.status === "error" ? x.errs || [] : []));
+    st.error = cs.map((x) => x.error).filter(Boolean).join(" | ") || null;
+    st.at = Math.max(0, ...cs.map((x) => x.at));
+  }
+
+  async function load(c) {
+    if (busy.has(c.id)) return; busy.add(c.id);
+    const cs = st.cats[c.id];
+    if (!parsed.has(c.id)) { cs.status = "loading"; summarize(); emit(); }
     try {
       let json;
-      try { json = await fetchJson(); DB.put("raw:lumen", json); }
-      catch (e) { json = await DB.get("raw:lumen"); if (!json) throw e; }
-      recs = parseV2(json, RAW_BASE + "/index-v2.json");
-      st.count = recs.size; st.status = "ready"; st.error = null; st.errs = []; st.at = Date.now();
+      try { json = await fetchJson(c); DB.put("raw:" + c.id, json); }
+      catch (e) { json = await DB.get("raw:" + c.id); if (!json) throw e; }
+      const m = parseV2(json, RAW_BASE + "/" + c.file);
+      for (const r of m.values()) r.src = c.id;
+      parsed.set(c.id, m);
+      Object.assign(cs, { status: "ready", count: m.size, error: null, errs: [], at: Date.now() });
     } catch (e) {
-      st.status = recs.size ? "ready" : "error"; st.error = String((e && e.message) || e); st.errs = (e && e.errs) || [];
-    } finally { busy = false; emit(); }
+      Object.assign(cs, { status: parsed.has(c.id) ? "ready" : "error", error: String((e && e.message) || e), errs: (e && e.errs) || [] });
+    } finally { busy.delete(c.id); merge(); summarize(); emit(); }
   }
   return {
     st,
     on: (f) => { listeners.add(f); return () => listeners.delete(f); },
     start() {
-      if (started) return; started = true; load();
-      setInterval(() => { if (!document.hidden && Date.now() - st.at > REFRESH_MS) load(); }, 60000);
-      document.addEventListener("visibilitychange", () => { if (!document.hidden && st.at && Date.now() - st.at > REFRESH_MS / 2) load(); });
+      if (started) return; started = true;
+      for (const c of CATALOGS) load(c);
+      const tick = (k) => { if (document.hidden) return; for (const c of CATALOGS) { const cs = st.cats[c.id]; if (cs.at && Date.now() - cs.at > c.ttl * k) load(c); } };
+      setInterval(() => tick(1), 60000);
+      document.addEventListener("visibilitychange", () => tick(0.5));
     },
-    retry: () => load(),
+    retry() { const bad = CATALOGS.filter((c) => st.cats[c.id].status === "error"); for (const c of bad.length ? bad : CATALOGS) load(c); },
     record: (pkg) => recs.get(pkg) || null,
     list() {
-      return [...recs.values()].map((r) => ({ pkg: r.pkg, name: r.name, summary: r.summary || "", icon: r.icon || "", cats: (r.cats || []).map(catName), updated: r.updated || 0, version: r.versions[0]?.name || "" }));
+      return [...recs.values()].map((r) => ({ pkg: r.pkg, name: r.name, summary: r.summary || "", icon: r.icon || "", cats: (r.cats || []).map(catName), updated: r.updated || 0, version: r.versions[0]?.name || "", src: r.srcs[0], srcs: r.srcs }));
     },
   };
 })();
@@ -424,25 +463,38 @@ function setupHome() {
     if ($("#release-note")) $("#release-note").replaceChildren(h("span", { class: "dot ok" }), t("latest_v", { v: rel.name }) + (rel.size ? " · " + fmtSize(rel.size) : ""));
   }).catch(() => {});
 
-  const st = { q: "", cat: "", limit: 30, all: [] };
-  const grid = $("#grid"), chipsEl = $("#chips"), countEl = $("#count"), moreEl = $("#more"), statusEl = $("#ixstatus"), input = $("#search");
-  let filtered = [], lastChips = "", lastSig = "", firstPaint = true;
+  const st = { q: "", cat: "", src: "", limit: 30, all: [] };
+  const grid = $("#grid"), chipsEl = $("#chips"), countEl = $("#count"), moreEl = $("#more"), statusEl = $("#ixstatus"), srcsEl = $("#srcs"), input = $("#search");
+  let filtered = [], lastChips = "", lastSrc = "", lastSig = "", firstPaint = true;
+  const srcOk = (x) => !st.src || x.srcs.includes(st.src);
 
   const card = (x, i) => h("article", { class: "card", style: `--i:${firstPaint ? Math.min(i, 14) : 0}` },
     tile(x.name, x.pkg, [x.icon]),
     h("div", { class: "card-body" },
       h("a", { class: "card-name", href: `app.html?id=${encodeURIComponent(x.pkg)}` }, x.name),
       x.summary ? h("p", { class: "card-sum" }, x.summary) : h("p", { class: "card-pkg ltr mono" }, x.pkg),
-      h("div", { class: "card-meta" }, x.cats[0] ? h("span", { class: "tag" }, x.cats[0]) : null, x.version ? h("span", { class: "ver ltr" }, x.version) : null)));
+      h("div", { class: "card-meta" }, h("span", { class: "tag src-" + x.src }, srcLabel(x.src)), x.cats[0] ? h("span", { class: "tag" }, x.cats[0]) : null, x.version ? h("span", { class: "ver ltr" }, x.version) : null)));
 
   const paintStatus = () => {
     const s = Index.st;
-    if (s.status === "ready") statusEl.replaceChildren(h("span", { class: "ix" }, I.check(), t("live"), " · ", t("apps_n", { n: nf(s.count) })));
-    else if (s.status === "error") statusEl.replaceChildren(h("span", { class: "ix bad" }, t("conn_error"), h("button", { class: "ix-retry", type: "button", "aria-label": t("retry"), onclick: () => Index.retry() }, I.refresh())), s.errs.length ? h("div", { class: "ix-err ltr mono" }, s.errs.map((l) => h("div", {}, l))) : null);
-    else statusEl.replaceChildren(h("span", { class: "ix" }, h("span", { class: "spin" }), t("connecting")));
+    const chips = CATALOGS.map((c) => {
+      const cs = s.cats[c.id];
+      if (cs.status === "ready") return h("span", { class: "ix" }, I.check(), c.label, " \u00b7 ", t("apps_n", { n: nf(cs.count) }));
+      if (cs.status === "error") return h("span", { class: "ix bad" }, c.label, " \u00b7 ", t("conn_error"), h("button", { class: "ix-retry", type: "button", "aria-label": t("retry"), onclick: () => Index.retry() }, I.refresh()));
+      return h("span", { class: "ix" }, h("span", { class: "spin" }), c.label, "\u2026");
+    });
+    statusEl.replaceChildren(...chips, ...(s.errs.length ? [h("div", { class: "ix-err ltr mono" }, s.errs.map((l) => h("div", {}, l)))] : []));
+  };
+  const paintSrc = () => {
+    const counts = {};
+    for (const x of st.all) for (const s of x.srcs) counts[s] = (counts[s] || 0) + 1;
+    const items = [["", t("src_all"), st.all.length], ...CATALOGS.map((c) => [c.id, c.label, counts[c.id] || 0])];
+    const key = items.map((i) => i.join(":")).join("|") + "#" + st.src;
+    if (key === lastSrc) return; lastSrc = key;
+    srcsEl.replaceChildren(...items.map(([id, label, n]) => h("button", { class: "chip src-chip" + (id === st.src ? " active" : ""), type: "button", "aria-pressed": String(id === st.src), onclick: () => { st.src = id; st.cat = ""; st.limit = 30; apply(); } }, label, h("small", {}, nf(n)))));
   };
   const paintList = () => {
-    const s = Index.st, busy = s.status === "loading" || s.status === "idle";
+    const s = Index.st, busy = s.status === "loading" || s.status === "idle" || s.pending;
     countEl.textContent = t("count_of", { a: nf(Math.min(filtered.length, st.limit)), b: nf(filtered.length) }) + (busy ? t("loading_suffix") : "");
     let nodes = filtered.slice(0, st.limit).map(card);
     if (!nodes.length) {
@@ -456,7 +508,7 @@ function setupHome() {
   };
   const paintChips = () => {
     const counts = new Map();
-    for (const x of st.all) for (const c of x.cats) counts.set(c, (counts.get(c) || 0) + 1);
+    for (const x of st.all) if (srcOk(x)) for (const c of x.cats) counts.set(c, (counts.get(c) || 0) + 1);
     const cats = ["", ...[...counts].sort((a, b) => b[1] - a[1]).slice(0, 24).map((e) => e[0])];
     const key = cats.join("|") + "#" + st.cat;
     if (key === lastChips) return; lastChips = key;
@@ -464,15 +516,15 @@ function setupHome() {
   };
   const apply = () => {
     const q = st.q.trim().toLowerCase();
-    filtered = st.all.filter((x) => (!st.cat || x.cats.includes(st.cat)) && (!q || x._s.includes(q)));
-    paintChips(); paintList();
+    filtered = st.all.filter((x) => srcOk(x) && (!st.cat || x.cats.includes(st.cat)) && (!q || x._s.includes(q)));
+    paintSrc(); paintChips(); paintList();
   };
   const reload = () => {
     paintStatus();
     const list = Index.list();
     for (const x of list) x._s = `${x.pkg} ${x.name} ${x.summary} ${x.cats.join(" ")}`.toLowerCase();
     list.sort((a, b) => (b.updated || 0) - (a.updated || 0) || a.name.localeCompare(b.name, "en"));
-    const sig = Index.st.status + "|" + list.map((x) => x.pkg + x.version + x.updated).join(",");
+    const sig = Index.st.status + "|" + Index.st.pending + "|" + list.map((x) => x.pkg + x.version + x.updated + x.srcs.length).join(",");
     if (sig === lastSig) return; lastSig = sig;
     st.all = list; lastChips = ""; apply();
   };
@@ -580,7 +632,7 @@ function setupDetail() {
     if (S.live === "loading") return { kind: "loading" };
     if (S.live && S.live.status === "ok") return { kind: "ok", versions: S.live.versions };
     if (ix.status === "error") return { kind: "error" };
-    if (ix.status === "ready") return { kind: "missing" };
+    if (ix.status === "ready") return { kind: ix.pending ? "loading" : "missing" };
     return { kind: "loading" };
   };
   const meta = () => Index.record(pkg);
@@ -594,7 +646,7 @@ function setupDetail() {
 
   const paintHead = () => {
     const m = meta(), tags = (m?.cats || []).slice(0, 4).map((c) => h("span", { class: "tag" }, catName(c)));
-    if (m) tags.unshift(h("span", { class: "tag lumen" }, t("in_lumen")));
+    if (m) tags.unshift(...(m.srcs || [m.src]).map((s) => h("span", { class: "tag src-" + s }, t("in_" + s))));
     regions.head.replaceChildren(h("header", { class: "dh" },
       tile(nameOf(), pkg, [m?.icon]),
       h("div", { class: "dh-text" }, h("h1", {}, nameOf()), m?.author ? h("div", { class: "dh-author" }, m.author) : null, h("div", { class: "dh-pkg ltr mono" }, pkg)),

@@ -77,6 +77,16 @@ def main():
         print("lumen index:", len(packages), "apps")
     except Exception as e:
         print("WARNING: could not read the Lumen index:", e, file=sys.stderr)
+    raw_base = LUMEN.rsplit("/", 1)[0]
+    for extra in ("izzy", "fdroid"):
+        try:
+            data = json.loads(get("%s/%s/index-lite-v2.json" % (raw_base, extra)).decode("utf-8"))
+            known = set(packages)
+            names = list((data.get("packages") or {}).keys())
+            packages.extend(n for n in names if n not in known)
+            print(extra, "index:", len(names), "apps")
+        except Exception as e:
+            print("WARNING: could not read the %s index:" % extra, e, file=sys.stderr)
     releases = {}
     if not os.environ.get("SKIP_RELEASES"):
         for key, slug in sorted(slugs.items()):

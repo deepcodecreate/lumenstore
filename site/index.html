@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr" data-theme="dark">
+<html lang="en" dir="ltr" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#060809" />
+    <meta name="theme-color" content="#f6f1e3" />
     <title>Lumen Store: open-source apps for Android</title>
     <meta name="description" content="Search and download open-source Android apps from the Lumen catalogue." />
     <meta name="robots" content="index, follow" />
@@ -14,7 +14,8 @@
     <meta property="og:image" content="https://deepcodecreate.github.io/lumenstore/social-preview.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <script>(function(){var d=document.documentElement;try{var l=localStorage.getItem("lumen-lang");if(l!=="fa"&&l!=="en")l="en";var t=localStorage.getItem("lumen-theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";d.lang=l;d.dir=l==="fa"?"rtl":"ltr";d.dataset.theme=t}catch(e){d.dataset.theme="dark"}d.classList.add("js")})()</script>
+    <script>(function(){var d=document.documentElement;try{var l=localStorage.getItem("lumen-lang");if(l!=="fa"&&l!=="en")l="en";var t=localStorage.getItem("lumen-theme");if(t!=="light"&&t!=="dark")t="light";d.lang=l;d.dir=l==="fa"?"rtl":"ltr";d.dataset.theme=t}catch(e){d.dataset.theme="light"}d.classList.add("js")})()</script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin /><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap" />
     <link rel="stylesheet" href="assets/app.css" />
     <script defer src="assets/i18n.js"></script>
     <script defer src="assets/app.js"></script>
@@ -23,6 +24,10 @@
     <header class="topbar" id="topbar"></header>
     <main>
       <section class="hero" id="home">
+        <div class="deco" aria-hidden="true">
+          <i class="blob b-moss"></i><i class="blob b-terra"></i><i class="blob b-pill"></i><i class="blob b-sage"></i><i class="blob b-sand"></i>
+          <svg class="wave" viewBox="0 0 1200 120" preserveAspectRatio="none"><path class="w1" d="M0 70C140 20 260 20 400 62s280 50 420 8 260-40 380 6V120H0z"/><path class="w2" d="M0 96C160 58 300 62 460 92s300 28 440-10 210-22 300 4V120H0z"/></svg>
+        </div>
         <div class="container hero-inner">
           <span class="eyebrow reveal" data-i18n="hero_eyebrow">Open-source apps for Android</span>
           <h1 class="reveal"><span data-i18n="hero_h1a">Find free software,</span> <em data-i18n="hero_h1b">faster.</em></h1>
@@ -46,6 +51,7 @@
             <span class="count" id="count" aria-live="polite"></span>
           </div>
           <div class="ixs" id="ixstatus" aria-live="polite"></div>
+          <div class="chips srcs" id="srcs" role="group" aria-label="Sources"></div>
           <div class="chips" id="chips" role="group" aria-label="Categories"></div>
           <div class="grid" id="grid"></div>
           <div class="more" id="more"></div><div id="sentinel" style="height:1px"></div>

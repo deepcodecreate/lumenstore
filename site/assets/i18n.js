@@ -4,7 +4,7 @@ en: {
   nav_aria: "Main navigation", menu_aria: "Open or close the menu", theme_aria: "Switch between light and dark theme", lang_aria: "Switch language to Persian", lang_btn: "فارسی",
   footer_note: "Built for the open-source community, with respect for your choice.", footer_tg: "Telegram channel", footer_top: "Back to top", footer_github: "GitHub",
   hero_eyebrow: "Open-source apps for Android", hero_h1a: "Find free software,", hero_h1b: "faster.",
-  hero_lead: "Search the Lumen catalogue of open-source Android apps. Every app links straight to its developer's own release.",
+  hero_lead: "Search Lumen, IzzyOnDroid and F-Droid in one place. Every app links straight to its developer's own release.",
   search_ph: "Search apps by name, package or category…", search_aria: "Search apps",
   get_apk: "Download Lumen Store", latest_v: "Latest: {v}", release_none: "APK not published yet",
   live: "Live catalogue", apps_n: "{n} apps", connecting: "Connecting…", conn_error: "Connection error",
@@ -50,7 +50,7 @@ en: {
   badge_pkg: "Package name", badge_cap1: "Badge preview on a project page", badge_cap2: "A small hint, and a clear path to your app.",
   cv_markdown: "Markdown", cv_html: "HTML", cv_link: "Link", cv_id: "ID", copy: "Copy", copied: "Copied", failed: "Failed",
   crumb_apps: "Apps", crumb_aria: "Breadcrumb", no_app_notice: "Lumen Store was not found on this device. Download the APK below and install it.",
-  in_lumen: "In the Lumen list", stat_version: "Version", stat_size: "Size", stat_updated: "Updated", stat_license: "License", stat_arch: "ABI",
+  in_lumen: "In the Lumen list", in_izzy: "In IzzyOnDroid", in_fdroid: "In F-Droid", src_all: "All sources", stat_version: "Version", stat_size: "Size", stat_updated: "Updated", stat_license: "License", stat_arch: "ABI",
   dl_apk: "Download APK", finding: "Finding APK…", apk_missing: "APK not found", open_app: "Open in app", copy_link: "Copy link", share: "Share", dl_short: "Download", in_app: "In app", finding_short: "Finding…",
   sec_versions: "Versions", sec_details: "Details", sec_links: "Links", sec_anti: "Anti-features", sec_perms: "Permissions", sec_about: "About this app", sec_shots: "Screenshots", sec_badge: "Badge for your project",
   about_missing: "No description was found for this app.", show_more: "Show more", show_less: "Show less",
@@ -62,14 +62,14 @@ en: {
   nf_h: "Page not found", nf_p: "This page does not exist.", nf_btn: "Back to Lumen Store",
   mb: "MB", kb: "KB",
   t_home: "Lumen Store: open-source apps for Android", t_submit: "Submit your app: Lumen Store", t_danger: "Lumen is in danger: Lumen Store", t_app: "App: Lumen Store", t_404: "Page not found: Lumen Store",
-  d_home: "Search and download open-source Android apps from the Lumen catalogue.", d_submit: "Requirements and the form for listing your open-source app in Lumen Store.", d_danger: "What Google's Android developer verification means for open-source apps, F-Droid and stores like Lumen.", d_app: "App details, versions and APK download in Lumen Store."
+  d_home: "Search and download open-source Android apps from the Lumen, IzzyOnDroid and F-Droid catalogues.", d_submit: "Requirements and the form for listing your open-source app in Lumen Store.", d_danger: "What Google's Android developer verification means for open-source apps, F-Droid and stores like Lumen.", d_app: "App details, versions and APK download in Lumen Store."
 },
 fa: {
   nav_home: "خانه", nav_submit: "ثبت اپ", nav_danger: "لومن در خطر است", nav_get: "دریافت اپ",
   nav_aria: "ناوبری اصلی", menu_aria: "باز و بسته کردن فهرست", theme_aria: "تغییر بین تم روشن و تیره", lang_aria: "تغییر زبان به انگلیسی", lang_btn: "English",
   footer_note: "برای جامعهٔ متن‌باز، با احترام به انتخاب شما.", footer_tg: "کانال تلگرام", footer_top: "بالای صفحه", footer_github: "گیت‌هاب",
   hero_eyebrow: "برنامه‌های متن‌باز برای اندروید", hero_h1a: "نرم‌افزار آزاد را", hero_h1b: "سریع‌تر پیدا کنید.",
-  hero_lead: "در فهرست Lumen از برنامه‌های متن‌باز اندروید جست‌وجو کنید. هر برنامه مستقیم به انتشار خود سازنده‌اش پیوند دارد.",
+  hero_lead: "در Lumen، IzzyOnDroid و F-Droid یک‌جا جست‌وجو کنید. هر برنامه مستقیم به انتشار خود سازنده‌اش پیوند دارد.",
   search_ph: "جست‌وجوی برنامه با نام، شناسهٔ بسته یا دسته‌بندی…", search_aria: "جست‌وجوی برنامه‌ها",
   get_apk: "دانلود Lumen Store", latest_v: "آخرین نسخه: {v}", release_none: "APK هنوز منتشر نشده",
   live: "فهرست زنده", apps_n: "{n} برنامه", connecting: "در حال اتصال…", conn_error: "خطا در اتصال",
@@ -115,7 +115,7 @@ fa: {
   badge_pkg: "شناسهٔ بسته", badge_cap1: "پیش‌نمایش نشان در صفحهٔ پروژه", badge_cap2: "یک اشارهٔ کوچک؛ راهی روشن به برنامهٔ شما.",
   cv_markdown: "Markdown", cv_html: "HTML", cv_link: "پیوند", cv_id: "شناسه", copy: "کپی", copied: "کپی شد", failed: "ناموفق",
   crumb_apps: "اپلیکیشن‌ها", crumb_aria: "مسیر", no_app_notice: "Lumen Store روی این دستگاه پیدا نشد. APK را از پایین بگیرید و نصب کنید.",
-  in_lumen: "در فهرست Lumen", stat_version: "نسخه", stat_size: "حجم", stat_updated: "به‌روزرسانی", stat_license: "مجوز", stat_arch: "معماری",
+  in_lumen: "در فهرست Lumen", in_izzy: "در IzzyOnDroid", in_fdroid: "در F-Droid", src_all: "همهٔ منبع‌ها", stat_version: "نسخه", stat_size: "حجم", stat_updated: "به‌روزرسانی", stat_license: "مجوز", stat_arch: "معماری",
   dl_apk: "دانلود APK", finding: "در حال یافتن APK…", apk_missing: "APK پیدا نشد", open_app: "باز کردن در اپ", copy_link: "کپی پیوند", share: "اشتراک‌گذاری", dl_short: "دانلود", in_app: "در اپ", finding_short: "در حال یافتن…",
   sec_versions: "نسخه‌ها", sec_details: "مشخصات", sec_links: "پیوندها", sec_anti: "ویژگی‌های ناخواسته", sec_perms: "مجوزها", sec_about: "دربارهٔ برنامه", sec_shots: "تصاویر", sec_badge: "نشان برای پروژهٔ شما",
   about_missing: "توضیحاتی برای این برنامه پیدا نشد.", show_more: "نمایش بیشتر", show_less: "نمایش کمتر",
@@ -127,6 +127,6 @@ fa: {
   nf_h: "صفحه پیدا نشد", nf_p: "این صفحه وجود ندارد.", nf_btn: "بازگشت به Lumen Store",
   mb: "مگابایت", kb: "کیلوبایت",
   t_home: "Lumen Store؛ برنامه‌های متن‌باز اندروید", t_submit: "ثبت برنامه، Lumen Store", t_danger: "لومن در خطر است، Lumen Store", t_app: "برنامه، Lumen Store", t_404: "صفحه پیدا نشد، Lumen Store",
-  d_home: "جست‌وجو و دانلود برنامه‌های متن‌باز اندروید از فهرست Lumen.", d_submit: "شرایط و فرم ثبت برنامهٔ متن‌باز شما در Lumen Store.", d_danger: "تأیید هویت توسعه‌دهندگان اندروید توسط گوگل برای برنامه‌های متن‌باز، F-Droid و فروشگاه‌هایی مثل Lumen چه معنایی دارد.", d_app: "جزئیات برنامه، نسخه‌ها و دانلود APK در Lumen Store."
+  d_home: "جست‌وجو و دانلود برنامه‌های متن‌باز اندروید از فهرست‌های Lumen، IzzyOnDroid و F-Droid.", d_submit: "شرایط و فرم ثبت برنامهٔ متن‌باز شما در Lumen Store.", d_danger: "تأیید هویت توسعه‌دهندگان اندروید توسط گوگل برای برنامه‌های متن‌باز، F-Droid و فروشگاه‌هایی مثل Lumen چه معنایی دارد.", d_app: "جزئیات برنامه، نسخه‌ها و دانلود APK در Lumen Store."
 }
 };
