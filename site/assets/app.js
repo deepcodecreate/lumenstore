@@ -41,7 +41,7 @@ const store = {
 function setTheme(theme) {
   root.dataset.theme = theme; store.set("lumen-theme", theme);
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = theme === "light" ? "#f6f1e3" : "#1d231c";
+  if (m) m.content = theme === "light" ? "#ffffff" : "#121316";
 }
 function switchLang() { store.set("lumen-lang", LANG === "fa" ? "en" : "fa"); location.reload(); }
 
@@ -51,7 +51,7 @@ const PKG_RE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/;
 const safeUrl = (u) => { try { const x = new URL(u, location.href); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
 const siteLink = (pkg) => `${CFG.site}app.html?id=${encodeURIComponent(pkg)}`;
 const deepLink = (pkg) => `${CFG.scheme}://app/${encodeURIComponent(pkg)}`;
-const TILE_COLORS = ["#e3a89c", "#b8c2ab", "#e6c8b2", "#c9d0bd", "#d9a79a", "#cdb79b", "#a9b79f", "#e8b9a6"];
+const TILE_COLORS = ["#d8dde6", "#cfd8e8", "#e2e4e9", "#d5d9e0"];
 const tileColor = (key) => { let x = 0; for (const c of key) x = (x * 31 + c.charCodeAt(0)) >>> 0; return TILE_COLORS[x % TILE_COLORS.length]; };
 const initials = (name) => {
   const parts = String(name || "?").trim().split(/[\s._-]+/).filter(Boolean);
@@ -463,7 +463,7 @@ function setupHome() {
     if ($("#release-note")) $("#release-note").replaceChildren(h("span", { class: "dot ok" }), t("latest_v", { v: rel.name }) + (rel.size ? " · " + fmtSize(rel.size) : ""));
   }).catch(() => {});
 
-  const st = { q: "", cat: "", src: "", limit: 30, all: [] };
+  const st = { q: "", cat: "", src: "", limit: 12, all: [] };
   const grid = $("#grid"), chipsEl = $("#chips"), countEl = $("#count"), moreEl = $("#more"), statusEl = $("#ixstatus"), srcsEl = $("#srcs"), input = $("#search");
   let filtered = [], lastChips = "", lastSrc = "", lastSig = "", firstPaint = true;
   const srcOk = (x) => !st.src || x.srcs.includes(st.src);
@@ -472,7 +472,7 @@ function setupHome() {
     tile(x.name, x.pkg, [x.icon]),
     h("div", { class: "card-body" },
       h("a", { class: "card-name", href: `app.html?id=${encodeURIComponent(x.pkg)}` }, x.name),
-      x.summary ? h("p", { class: "card-sum" }, x.summary) : h("p", { class: "card-pkg ltr mono" }, x.pkg),
+      x.summary ? h("p", { class: "card-sum", dir: "auto" }, x.summary) : h("p", { class: "card-pkg ltr mono" }, x.pkg),
       h("div", { class: "card-meta" }, h("span", { class: "tag src-" + x.src }, srcLabel(x.src)), x.cats[0] ? h("span", { class: "tag" }, x.cats[0]) : null, x.version ? h("span", { class: "ver ltr" }, x.version) : null)));
 
   const paintStatus = () => {
@@ -491,7 +491,7 @@ function setupHome() {
     const items = [["", t("src_all"), st.all.length], ...CATALOGS.map((c) => [c.id, c.label, counts[c.id] || 0])];
     const key = items.map((i) => i.join(":")).join("|") + "#" + st.src;
     if (key === lastSrc) return; lastSrc = key;
-    srcsEl.replaceChildren(...items.map(([id, label, n]) => h("button", { class: "chip src-chip" + (id === st.src ? " active" : ""), type: "button", "aria-pressed": String(id === st.src), onclick: () => { st.src = id; st.cat = ""; st.limit = 30; apply(); } }, label, h("small", {}, nf(n)))));
+    srcsEl.replaceChildren(...items.map(([id, label, n]) => h("button", { class: "chip src-chip" + (id === st.src ? " active" : ""), type: "button", "aria-pressed": String(id === st.src), onclick: () => { st.src = id; st.cat = ""; st.limit = 12; apply(); } }, label, h("small", {}, nf(n)))));
   };
   const paintList = () => {
     const s = Index.st, busy = s.status === "loading" || s.status === "idle" || s.pending;
@@ -503,7 +503,11 @@ function setupHome() {
       else nodes = [h("div", { class: "empty" }, h("strong", {}, t("empty_none")), t("empty_none_sub"))];
     }
     grid.replaceChildren(...nodes);
-    moreEl.replaceChildren(...(filtered.length > st.limit ? [h("button", { class: "btn btn-outline", type: "button", onclick: () => { st.limit += 60; paintList(); } }, t("more", { n: nf(filtered.length - st.limit) }))] : []));
+    const btn = (label, onclick) => h("button", { class: "btn btn-outline", type: "button", onclick }, label);
+    const acts = [];
+    if (filtered.length > st.limit) acts.push(btn(t(st.limit <= 12 ? "see_all" : "more", { n: nf(st.limit <= 12 ? filtered.length : filtered.length - st.limit) }), () => { st.limit += st.limit <= 12 ? 48 : 60; paintList(); }));
+    if (st.limit > 12) acts.push(btn(t("show_less"), () => { st.limit = 12; paintList(); $("#apps").scrollIntoView(); }));
+    moreEl.replaceChildren(...acts);
     firstPaint = false;
   };
   const paintChips = () => {
@@ -512,7 +516,7 @@ function setupHome() {
     const cats = ["", ...[...counts].sort((a, b) => b[1] - a[1]).slice(0, 24).map((e) => e[0])];
     const key = cats.join("|") + "#" + st.cat;
     if (key === lastChips) return; lastChips = key;
-    chipsEl.replaceChildren(...cats.map((c) => h("button", { class: "chip" + (c === st.cat ? " active" : ""), type: "button", "aria-pressed": String(c === st.cat), onclick: () => { st.cat = c; st.limit = 30; apply(); } }, c || t("all"))));
+    chipsEl.replaceChildren(...cats.map((c) => h("button", { class: "chip" + (c === st.cat ? " active" : ""), type: "button", "aria-pressed": String(c === st.cat), onclick: () => { st.cat = c; st.limit = 12; apply(); } }, c || t("all"))));
   };
   const apply = () => {
     const q = st.q.trim().toLowerCase();
@@ -528,9 +532,8 @@ function setupHome() {
     if (sig === lastSig) return; lastSig = sig;
     st.all = list; lastChips = ""; apply();
   };
-  input.addEventListener("input", (e) => { st.q = e.target.value; st.limit = 30; apply(); });
+  input.addEventListener("input", (e) => { st.q = e.target.value; st.limit = 12; apply(); });
   document.addEventListener("keydown", (e) => { if (e.key === "/" && !/^(input|textarea|select)$/i.test(document.activeElement?.tagName || "")) { e.preventDefault(); input.focus(); } });
-  if ("IntersectionObserver" in window) new IntersectionObserver((es) => { if (es[0].isIntersecting && filtered.length > st.limit && st.limit < 90) { st.limit += 30; paintList(); } }, { rootMargin: "700px" }).observe($("#sentinel"));
   Index.on(reload); reload(); Index.start();
   const m = /^#\/app\/([^/?#]+)/.exec(location.hash); if (m) location.replace(`app.html?id=${m[1]}`);
 }
