@@ -430,7 +430,7 @@
     <string name="repository_app_removed">Removed from Home</string>
     <string name="fdroid_index_disabled_short">Index off</string>
     <string name="settings_background_sync">Background sync</string>
-    <string name="settings_background_sync_subtitle">Check for updates while the app is closed. Turn off to stop all background network use</string>
+    <string name="settings_background_sync_subtitle">Check for app updates every 12 hours and notify you</string>
     <string name="background_sync_on">Background sync enabled</string>
     <string name="background_sync_off">Background sync fully disabled</string>
     <string name="settings_fdroid_index">Lazy index (IzzyOnDroid)</string>
@@ -926,4 +926,6 @@ This will replace your current app list and repositories with this backup. Conti
     <string name="search_no_suggestions">No matching apps. Try another word.</string>
     <string name="search_hint_start">Type an app name, a topic or a developer</string>
     <string name="search_suggestion_category">Category</string>
+    <string name="update_channel_name">App updates</string>
+    <string name="update_available_title">Update available: %1$s</string>
 </resources>

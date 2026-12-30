@@ -103,6 +103,7 @@ public class BackgroundScanWorker extends Worker {
             }
             com.opensourcefinder.app.scanner.CloneUpdateChecker.refresh(context, persisted);
             MatchStore.replaceAll(context, persisted);
+            UpdateNotifier.notifyUpdates(context, persisted);
             return Result.success();
         } catch (Exception e) {
             return getRunAttemptCount() + 1 < MAX_ATTEMPTS ? Result.retry() : Result.failure();

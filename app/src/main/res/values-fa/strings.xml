@@ -427,7 +427,7 @@
     <string name="repository_app_removed">از صفحه اصلی حذف شد</string>
     <string name="fdroid_index_disabled_short">ایندکس خاموش</string>
     <string name="settings_background_sync">همگام‌سازی پس‌زمینه</string>
-    <string name="settings_background_sync_subtitle">بررسی بروزرسانی وقتی برنامه بسته است. با خاموش کردن، هیچ مصرف اینترنتی در پس‌زمینه نخواهد بود</string>
+    <string name="settings_background_sync_subtitle">هر ۱۲ ساعت آپدیت برنامه‌ها بررسی و اعلان داده می‌شود</string>
     <string name="background_sync_on">همگام‌سازی پس‌زمینه فعال شد</string>
     <string name="background_sync_off">همگام‌سازی پس‌زمینه کاملاً غیرفعال شد</string>
     <string name="settings_fdroid_index">ایندکس لزی (IzzyOnDroid)</string>
@@ -925,4 +925,6 @@
     <string name="search_no_suggestions">برنامه‌ای پیدا نشد. کلمهٔ دیگری را امتحان کن.</string>
     <string name="search_hint_start">نام برنامه، موضوع یا سازنده را بنویس</string>
     <string name="search_suggestion_category">دسته‌بندی</string>
+    <string name="update_channel_name">آپدیت برنامه‌ها</string>
+    <string name="update_available_title">آپدیت جدید: %1$s</string>
 </resources>

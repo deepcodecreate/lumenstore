@@ -70,7 +70,7 @@ public final class BackgroundScheduler {
         }
 
         PeriodicWorkRequest request = new PeriodicWorkRequest.Builder(
-                BackgroundScanWorker.class, 6, TimeUnit.HOURS)
+                BackgroundScanWorker.class, 12, TimeUnit.HOURS)
                 .setConstraints(buildConstraints(app))
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
                 .build();
