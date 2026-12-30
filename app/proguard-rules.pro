@@ -5,3 +5,9 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+-dontobfuscate
+-keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod
+-keep class com.opensourcefinder.app.** { *; }
+-dontwarn pl.droidsonroids.gif.**
+-dontwarn com.caverock.androidsvg.**
