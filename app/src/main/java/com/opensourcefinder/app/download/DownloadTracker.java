@@ -72,6 +72,9 @@ public final class DownloadTracker {
         public volatile long expectedBytes;
         public volatile boolean homePlaceholderOwned;
         volatile HttpURLConnection connection;
+        volatile int generation;
+        volatile boolean autoResume;
+        final Object fileLock = new Object();
         volatile boolean terminalNotified;
 
         public volatile String realPackageName;
@@ -220,19 +223,16 @@ public final class DownloadTracker {
 
     public void start(Context context, String key, String url, String fileName, Listener listener, String iconUrl, long expectedBytes) {
         Entry existing = entries.get(key);
-        if (existing != null && (existing.state == State.DOWNLOADING || existing.state == State.STOPPED)) {
+        if (existing != null && (existing.state == State.DOWNLOADING || existing.state == State.STOPPED
+                || (existing.state == State.FAILED && Objects.equals(existing.url, url)
+                && Objects.equals(existing.fileName, fileName)))) {
             if (iconUrl != null) existing.iconUrl = iconUrl;
             if (expectedBytes > 0) existing.expectedBytes = expectedBytes;
-            if (existing.state == State.STOPPED) {
-                existing.cancelled = false;
-                existing.stopped = false;
-                existing.state = State.DOWNLOADING;
-                if (listener != null) existing.listeners.add(listener);
-                existing.notifyProgress();
-                final Context app = context.getApplicationContext();
-                executor.execute(() -> doDownload(app, existing));
+            if (existing.state != State.DOWNLOADING) {
+                if (listener != null) existing.listeners.addIfAbsent(listener);
+                revive(context, existing);
             } else if (listener != null) {
-                existing.listeners.add(listener);
+                existing.listeners.addIfAbsent(listener);
                 listener.onProgress(existing);
             }
             return;
@@ -259,18 +259,89 @@ public final class DownloadTracker {
         entry.notifyProgress();
         entry.notifyStarted();
         persist();
-        final Context app = context.getApplicationContext();
-        executor.execute(() -> prepareAndRun(app, entry));
+        schedule(context, entry, true);
     }
 
-    private void prepareAndRun(Context context, Entry entry) {
+    private void revive(Context context, Entry entry) {
+        lastContext = context.getApplicationContext();
+        entry.cancelled = false;
+        entry.stopped = false;
+        entry.autoResume = false;
+        entry.terminalNotified = false;
+        entry.error = null;
+        entry.state = State.DOWNLOADING;
+        entry.notifyProgress();
+        entry.notifyStarted();
+        persist();
+        schedule(context, entry, false);
+    }
+
+    private void schedule(Context context, Entry entry, boolean fresh) {
+        final Context app = context.getApplicationContext();
+        final int generation = ++entry.generation;
+        DownloadService.ensureRunning(app);
+        executor.execute(() -> {
+            synchronized (entry.fileLock) {
+                if (stale(entry, generation)) return;
+                if (fresh && reuseExisting(app, entry)) return;
+                doDownload(app, entry, generation);
+            }
+        });
+    }
+
+    private static boolean stale(Entry entry, int generation) {
+        return entry.generation != generation || entry.cancelled || entry.stopped
+                || entry.state != State.DOWNLOADING;
+    }
+
+    public boolean hasActive() {
+        for (Entry e : entries.values()) {
+            if (e.state == State.DOWNLOADING) return true;
+        }
+        return false;
+    }
+
+    public void resume(Context context, String key) {
+        Entry e = entries.get(key);
+        if (e != null && (e.state == State.STOPPED || e.state == State.FAILED)) revive(context, e);
+    }
+
+    public int resumeAll(Context context) {
+        int count = 0;
+        for (Entry e : snapshot()) {
+            if (e.state == State.STOPPED || e.state == State.FAILED) {
+                revive(context, e);
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public int stopAll() {
+        int count = 0;
+        for (Entry e : snapshot()) {
+            if (e.state == State.DOWNLOADING) {
+                stop(e.key);
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public void resumeInterrupted(Context context) {
+        for (Entry e : snapshot()) {
+            if (e.state == State.STOPPED && e.autoResume) revive(context, e);
+        }
+    }
+
+    private boolean reuseExisting(Context context, Entry entry) {
         try {
             File dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             if (dir == null) dir = context.getFilesDir();
             File target = new File(dir, safeName(entry.fileName));
             if (target.exists()) {
                 String pkg = reusablePackage(context, target, entry.expectedBytes);
-                if (pkg != null && !entry.cancelled && !entry.stopped) {
+                if (pkg != null) {
                     entry.partialFile = target;
                     entry.apkFile = target;
                     entry.realPackageName = pkg;
@@ -279,13 +350,12 @@ public final class DownloadTracker {
                     entry.notifyProgress();
                     entry.notifyTerminal();
                     persist();
-                    return;
+                    return true;
                 }
                 try { target.delete(); } catch (Exception ignored) {}
             }
         } catch (Exception ignored) {}
-        if (entry.cancelled) return;
-        doDownload(context, entry);
+        return false;
     }
 
     private static String reusablePackage(Context context, File apk, long expectedBytes) {
@@ -373,6 +443,7 @@ public final class DownloadTracker {
             try { e.partialFile.delete(); } catch (Exception ignored) {}
         }
         e.connection = null;
+        e.cancelled = true;
         e.state = State.CANCELLED;
         persist();
         return true;
@@ -392,8 +463,16 @@ public final class DownloadTracker {
         Entry e = entries.get(key);
         if (e == null || e.state != State.DOWNLOADING) return;
         e.stopped = true;
+        e.autoResume = false;
+        e.state = State.STOPPED;
         HttpURLConnection c = e.connection;
-        if (c != null) c.disconnect();
+        if (c != null) {
+            try { c.disconnect(); } catch (Exception ignored) {}
+        }
+        e.connection = null;
+        e.notifyProgress();
+        if (lastContext != null) cancelNotification(lastContext, e);
+        persist();
     }
 
     public void cancel(String key) {
@@ -460,7 +539,9 @@ public final class DownloadTracker {
 
     private volatile Context lastContext;
 
-    private void doDownload(Context context, Entry entry) {
+    private static final int MAX_RETRIES = 8;
+
+    private void doDownload(Context context, Entry entry, int generation) {
         lastContext = context;
         File downloadDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
         if (downloadDir == null) downloadDir = context.getFilesDir();
@@ -470,51 +551,88 @@ public final class DownloadTracker {
         try {
             File parent = target.getParentFile();
             if (parent != null) parent.mkdirs();
-            long existingBytes = target.exists() ? target.length() : 0L;
-            HttpURLConnection c = com.opensourcefinder.app.network.HttpClients.open(new URL(entry.url));
+            int failures = 0;
+            while (true) {
+                long before = target.length();
+                try {
+                    fetch(context, entry, generation, target);
+                    break;
+                } catch (java.io.IOException e) {
+                    if (stale(entry, generation)) break;
+                    if (target.length() > before) failures = 0;
+                    if (++failures > MAX_RETRIES) throw e;
+                    long until = System.currentTimeMillis() + Math.min(30000L, 2000L * failures);
+                    while (System.currentTimeMillis() < until && !stale(entry, generation)) Thread.sleep(500L);
+                    if (stale(entry, generation)) break;
+                }
+            }
+            if (stale(entry, generation)) {
+                abandon(context, entry, target);
+                return;
+            }
+            if (!target.exists() || target.length() == 0) throw new IllegalStateException("empty apk");
+            PackageInfo pi = context.getPackageManager().getPackageArchiveInfo(target.getAbsolutePath(), 0);
+            if (pi == null || pi.packageName == null) throw new IllegalStateException("invalid APK");
+            entry.progress = 100;
+            entry.apkFile = target;
+            entry.realPackageName = pi.packageName;
+            entry.state = State.COMPLETED;
+            cancelNotification(context, entry);
+            entry.notifyProgress();
+            entry.notifyTerminal();
+            persist();
+        } catch (Throwable e) {
+            if (stale(entry, generation)) {
+                abandon(context, entry, target);
+                return;
+            }
+            if (!(e instanceof java.io.IOException) && target.exists()) target.delete();
+            entry.error = e.getMessage();
+            entry.state = State.FAILED;
+            entry.connection = null;
+            cancelNotification(context, entry);
+            entry.notifyTerminal();
+            cleanupAbandonedPlaceholder(context, entry);
+            persist();
+        }
+    }
+
+    private void abandon(Context context, Entry entry, File target) {
+        cancelNotification(context, entry);
+        Entry current = entries.get(entry.key);
+        if (entry.cancelled && (current == null || current == entry) && target.exists()) target.delete();
+    }
+
+    private void fetch(Context context, Entry entry, int generation, File target) throws java.io.IOException {
+        long existingBytes = target.exists() ? target.length() : 0L;
+        HttpURLConnection c = com.opensourcefinder.app.network.HttpClients.open(new URL(entry.url));
+        try {
             c.setConnectTimeout(15000);
             c.setReadTimeout(60000);
             c.setInstanceFollowRedirects(true);
             c.setRequestProperty("User-Agent", "OpenSourceFinder/1.0");
+            c.setRequestProperty("Accept-Encoding", "identity");
             if (existingBytes > 0) c.setRequestProperty("Range", "bytes=" + existingBytes + "-");
             entry.connection = c;
             int code = c.getResponseCode();
             if (code == 416) {
-                existingBytes = 0L;
-                c.disconnect();
-                c = com.opensourcefinder.app.network.HttpClients.open(new URL(entry.url));
-                c.setConnectTimeout(15000); c.setReadTimeout(60000); c.setInstanceFollowRedirects(true);
-                c.setRequestProperty("User-Agent", "OpenSourceFinder/1.0");
-                code = c.getResponseCode();
+                target.delete();
+                throw new java.io.IOException("HTTP 416");
             }
+            if (code == 408 || code == 429 || code >= 500) throw new java.io.IOException("HTTP " + code);
             if (code < 200 || code >= 300) throw new IllegalStateException("HTTP " + code);
             boolean append = existingBytes > 0 && code == HttpURLConnection.HTTP_PARTIAL;
             if (!append) existingBytes = 0L;
             long contentLength = c.getContentLengthLong();
-            long total;
-            if (entry.expectedBytes > 0) {
-                total = entry.expectedBytes;
-            } else {
-                total = contentLength > 0 ? existingBytes + contentLength : -1;
-                String contentRange = c.getHeaderField("Content-Range");
-                if (contentRange != null) {
-                    java.util.regex.Matcher range = java.util.regex.Pattern
-                            .compile("bytes\\s+\\d+-\\d+\\/(\\d+)")
-                            .matcher(contentRange);
-                    if (range.find()) {
-                        try { total = Long.parseLong(range.group(1)); } catch (NumberFormatException ignored) {}
-                    }
-                }
-            }
-            entry.connection = c;
+            long serverTotal = contentLength > 0 ? existingBytes + contentLength : -1L;
+            long total = serverTotal > 0 ? serverTotal : entry.expectedBytes;
+            long done = existingBytes;
             try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(target, append)) {
                 byte[] buffer = new byte[32768];
-                long done = existingBytes;
                 int read;
                 int last = -1;
                 while ((read = in.read(buffer)) != -1) {
-                    if (entry.cancelled) throw new java.io.InterruptedIOException("cancelled");
-                    if (entry.stopped) throw new java.io.InterruptedIOException("stopped");
+                    if (stale(entry, generation)) return;
                     out.write(buffer, 0, read);
                     done += read;
                     if (total > 0) {
@@ -527,60 +645,10 @@ public final class DownloadTracker {
                         }
                     }
                 }
-            } finally {
-                c.disconnect();
             }
-            if (entry.cancelled) throw new java.io.InterruptedIOException("cancelled");
-            if (entry.stopped) {
-                entry.state = State.STOPPED;
-                entry.connection = null;
-                entry.notifyProgress();
-                cancelNotification(context, entry);
-                persist();
-                return;
-            }
-            if (!target.exists() || target.length() == 0) throw new IllegalStateException("empty apk");
-            entry.progress = 100;
-            entry.apkFile = target;
-
-            PackageInfo pi = context.getPackageManager().getPackageArchiveInfo(target.getAbsolutePath(), 0);
-            if (pi == null || pi.packageName == null) {
-                throw new IllegalStateException("invalid APK");
-            }
-            entry.realPackageName = pi.packageName;
-            entry.state = State.COMPLETED;
-            entry.notifyProgress();
-            entry.notifyTerminal();
-            cancelNotification(context, entry);
-            persist();
-        } catch (Exception e) {
-            if (entry.stopped && !entry.cancelled) {
-                entry.state = State.STOPPED;
-                entry.connection = null;
-                entry.notifyProgress();
-                cancelNotification(context, entry);
-                persist();
-                return;
-            }
-            if (target.exists()) target.delete();
-            if (entry.cancelled) {
-                entry.state = State.CANCELLED;
-                if (!entry.terminalNotified) {
-                    entry.terminalNotified = true;
-                    entry.notifyTerminal();
-                }
-                cancelNotification(context, entry);
-                cleanupAbandonedPlaceholder(context, entry);
-                entries.remove(entry.key, entry);
-                persist();
-                return;
-            }
-            entry.error = e.getMessage();
-            entry.state = State.FAILED;
-            entry.notifyTerminal();
-            cancelNotification(context, entry);
-            cleanupAbandonedPlaceholder(context, entry);
-            persist();
+            if (serverTotal > 0 && done < serverTotal) throw new java.io.IOException("incomplete download");
+        } finally {
+            c.disconnect();
         }
     }
 
@@ -651,6 +719,7 @@ public final class DownloadTracker {
                     case STOPPED:
 
                         e.state = State.STOPPED;
+                        e.autoResume = state == State.DOWNLOADING;
                         e.partialFile = partial;
                         if (partial == null || !partial.exists()) e.progress = 0;
                         break;
@@ -665,6 +734,7 @@ public final class DownloadTracker {
                         break;
                     case FAILED:
                         e.state = State.FAILED;
+                        e.partialFile = partial;
                         break;
                     default:
                         continue;
@@ -699,7 +769,7 @@ public final class DownloadTracker {
             s.url = e.url;
             s.fileName = e.fileName;
             s.iconUrl = e.iconUrl;
-            s.state = e.state.name();
+            s.state = e.state == State.STOPPED && e.autoResume ? State.DOWNLOADING.name() : e.state.name();
             s.progress = e.progress;
             s.apkPath = e.apkFile != null ? e.apkFile.getAbsolutePath() : null;
             s.partialPath = e.partialFile != null ? e.partialFile.getAbsolutePath() : null;

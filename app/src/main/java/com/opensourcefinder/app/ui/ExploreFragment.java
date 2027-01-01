@@ -394,7 +394,12 @@ public class ExploreFragment extends Fragment {
         final long generation = ++suggestGeneration;
         final List<ExploreApp> base = activeCategoryApps != null ? new ArrayList<>(activeCategoryApps) : new ArrayList<>(all);
         pendingSuggest = () -> executor.execute(() -> {
-            List<ExploreApp> hits = fuzzy.search(base, query);
+            List<ExploreApp> hits;
+            try {
+                hits = fuzzy.search(base, query);
+            } catch (Throwable error) {
+                return;
+            }
             final List<ExploreApp> top = new ArrayList<>(hits.subList(0, Math.min(6, hits.size())));
             ui(() -> {
                 if (generation != suggestGeneration || !panelShown) return;
@@ -1346,11 +1351,21 @@ public class ExploreFragment extends Fragment {
             }
             return;
         }
+        final String searchText = lastQuery;
         executor.execute(() -> {
-            List<ExploreApp> next = fuzzy.search(base, lastQuery);
+            List<ExploreApp> next;
+            try {
+                next = fuzzy.search(base, searchText);
+            } catch (Throwable error) {
+                next = new ArrayList<>();
+                for (ExploreApp app : base) {
+                    if (app != null && matches(app, query)) next.add(app);
+                }
+            }
+            final List<ExploreApp> results = next;
             ui(() -> {
                 if (requestGeneration != filterGeneration || !query.equals(lastQuery.trim().toLowerCase(Locale.ROOT))) return;
-                showSearchResults(next, false);
+                showSearchResults(results, false);
             });
         });
     }
@@ -1976,7 +1991,6 @@ public class ExploreFragment extends Fragment {
                             && a.getInstalledVersionCode() == b.getInstalledVersionCode();
                 }
             });
-            setHasStableIds(true);
         }
 
         @NonNull @Override public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
@@ -2016,10 +2030,6 @@ public class ExploreFragment extends Fragment {
             h.itemView.setTranslationY(0f);
         }
 
-        @Override public long getItemId(int position) {
-            String packageName = getItem(position).getPackageName();
-            return packageName == null ? RecyclerView.NO_ID : packageName.hashCode();
-        }
 
         class VH extends RecyclerView.ViewHolder {
             final TextView name, summary;
@@ -2049,8 +2059,9 @@ public class ExploreFragment extends Fragment {
     }
 
     private void ui(Runnable r) {
-        if (!isAdded()) return;
-        requireActivity().runOnUiThread(() -> { if (isAdded()) r.run(); });
+        final androidx.fragment.app.FragmentActivity activity = getActivity();
+        if (activity == null) return;
+        activity.runOnUiThread(() -> { if (isAdded() && getView() != null) r.run(); });
     }
 
     @Override public void onDestroy() {

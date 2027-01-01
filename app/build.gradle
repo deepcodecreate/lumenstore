@@ -16,8 +16,8 @@ android {
         applicationId "com.opensourcefinder.app"
         minSdk 26
         targetSdk 34
-        versionCode 29
-        versionName "0.7.9-beta"
+        versionCode 30
+        versionName "0.8.0-beta"
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'

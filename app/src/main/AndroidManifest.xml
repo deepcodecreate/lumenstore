@@ -10,7 +10,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <application
+        android:largeHeap="true"
         android:name=".OpenSourceFinderApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -22,6 +24,10 @@
             android:foregroundServiceType="dataSync"
             android:exported="false"
             tools:node="merge" />
+        <service
+            android:name=".download.DownloadService"
+            android:foregroundServiceType="dataSync"
+            android:exported="false" />
         <receiver
             android:name=".install.InstallResultReceiver"
             android:exported="false" />

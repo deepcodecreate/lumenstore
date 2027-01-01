@@ -928,4 +928,11 @@ This will replace your current app list and repositories with this backup. Conti
     <string name="search_suggestion_category">Category</string>
     <string name="update_channel_name">App updates</string>
     <string name="update_available_title">Update available: %1$s</string>
+    <string name="downloads_running">Downloading apps</string>
+    <string name="downloads_resume_all">Resume all</string>
+    <string name="downloads_pause_all">Pause all</string>
+    <string name="downloads_resumed_count">%1$d downloads resumed</string>
+    <string name="downloads_paused_count">%1$d downloads paused</string>
+    <string name="crash_title">Last crash report</string>
+    <string name="crash_copy">Copy</string>
 </resources>

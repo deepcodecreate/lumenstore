@@ -76,6 +76,7 @@ public class MainActivity extends BaseActivity {
         MotionHelper.animateActivityContent(this);
         MotionHelper.keepBottomNavStatic(this);
         ThemeManager.applyWindow(this);
+        if (state == null) CrashLog.showIfPresent(this);
 
         if (state == null) {
             currentTag = AppPreferences.getDefaultTab(this);

@@ -239,9 +239,30 @@ public class DownloadsFragment extends Fragment {
                 count.setLayoutParams(lp);
                 headerActions.addView(count);
             }
+            addBulkAction(headerActions, "ic_player_play", d, true);
+            addBulkAction(headerActions, "ic_player_pause", d, false);
             moveCircleAction(headerActions, sort, d);
             moveCircleAction(headerActions, clearBtn, d);
         }
+    }
+
+    private void addBulkAction(android.widget.LinearLayout target, String iconName, float density, boolean resume) {
+        android.widget.ImageView button = new android.widget.ImageView(requireContext());
+        button.setImageResource(TablerIconRes.get(requireContext(), iconName));
+        button.setImageTintList(android.content.res.ColorStateList.valueOf(
+                com.google.android.material.color.MaterialColors.getColor(target,
+                        com.google.android.material.R.attr.colorOnSurface)));
+        int pad = (int) (9 * density);
+        button.setPadding(pad, pad, pad, pad);
+        button.setContentDescription(getString(resume ? R.string.downloads_resume_all : R.string.downloads_pause_all));
+        button.setOnClickListener(v -> {
+            AppPreferences.performHaptic(v);
+            int count = resume ? DownloadTracker.get().resumeAll(requireContext()) : DownloadTracker.get().stopAll();
+            refresh();
+            Toast.makeText(requireContext(), getString(resume ? R.string.downloads_resumed_count
+                    : R.string.downloads_paused_count, count), Toast.LENGTH_SHORT).show();
+        });
+        moveCircleAction(target, button, density);
     }
 
     private void moveCircleAction(android.widget.LinearLayout target, View child, float density) {
@@ -398,26 +419,7 @@ public class DownloadsFragment extends Fragment {
     }
 
     private void syncMatchStore(android.content.Context context) {
-        for (DownloadTracker.Entry e : DownloadTracker.get().snapshot()) {
-            if (e.state != DownloadTracker.State.INSTALLED) continue;
-            String pkg = e.realPackageName != null ? e.realPackageName : e.key;
-            try {
-                android.content.pm.PackageInfo pi = context.getPackageManager().getPackageInfo(pkg, 0);
-                for (MatchedApp m : MatchStore.get(context)) {
-                    if (e.key.equals(m.getPackageName()) || pkg.equals(m.getPackageName())) {
-                        final String oldKey = m.getPackageName();
-                        m.setPackageName(pkg);
-                        com.opensourcefinder.app.install.InstallState.refresh(context, m);
-                        com.opensourcefinder.app.install.InstallState.markCurrentIfFromLatest(context, m, e);
-                        try {
-                            m.setAppLabel(context.getPackageManager().getApplicationLabel(pi.applicationInfo).toString());
-                        } catch (Exception ignored) {}
-                        MatchStore.upsertReplacing(context, m, oldKey, e.key);
-                        break;
-                    }
-                }
-            } catch (Exception ignored) {}
-        }
+        com.opensourcefinder.app.install.InstallEvents.syncInstalled(context);
     }
 
     private void handleDownloadedApk(String key, java.io.File apk) {

@@ -117,6 +117,10 @@ public final class InstallTracker {
                     wasInBackground = false;
                     Context appContext = activity.getApplicationContext();
                     mainHandler.postDelayed(() -> reconcileAwaitingConfirm(appContext), 400L);
+                    DownloadTracker.get().resumeInterrupted(appContext);
+                    for (long delay : new long[]{600L, 5000L, 20000L, 60000L}) {
+                        mainHandler.postDelayed(() -> InstallEvents.packageChanged(appContext, null), delay);
+                    }
                 }
                 mainHandler.post(() -> pump(false));
             }
@@ -158,7 +162,7 @@ public final class InstallTracker {
             if (!installed && awaiting && now - e.awaitingSince <= AWAIT_LIMIT_MS && sessionPending(context, e)) continue;
 
             e.state = installed ? State.INSTALLED : (stuck ? State.FAILED : State.CANCELLED);
-            if (!installed) cleanupAbandonedPlaceholder(e);
+            if (!installed && !sessionPending(context, e)) cleanupAbandonedPlaceholder(e);
             e.notifyState();
             finish(e);
         }

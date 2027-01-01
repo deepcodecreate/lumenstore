@@ -558,7 +558,6 @@ public class ExploreActivity extends BaseActivity {
                 });
 
         ExploreAdapter() {
-            setHasStableIds(true);
         }
 
         void submit(List<ExploreApp> next) {
@@ -603,10 +602,6 @@ public class ExploreActivity extends BaseActivity {
             else h.icon.setImageDrawable(com.opensourcefinder.app.ui.IconLoader.empty(ExploreActivity.this));
         }
         @Override public int getItemCount() { return differ.getCurrentList().size(); }
-        @Override public long getItemId(int position) {
-            String packageName = differ.getCurrentList().get(position).getPackageName();
-            return packageName == null ? RecyclerView.NO_ID : packageName.hashCode();
-        }
         class VH extends RecyclerView.ViewHolder {
             final TextView name, summary;
             final MaterialButton install;

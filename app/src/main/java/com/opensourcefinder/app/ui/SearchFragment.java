@@ -484,7 +484,6 @@ public class SearchFragment extends Fragment {
                             && a.getInstalledVersionCode() == b.getInstalledVersionCode();
                 }
             });
-            setHasStableIds(true);
         }
 
         @NonNull @Override public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
@@ -529,10 +528,6 @@ public class SearchFragment extends Fragment {
             }
         }
 
-        @Override public long getItemId(int position) {
-            String packageName = getItem(position).getPackageName();
-            return packageName == null ? RecyclerView.NO_ID : packageName.hashCode();
-        }
 
         class VH extends RecyclerView.ViewHolder {
             final TextView name;

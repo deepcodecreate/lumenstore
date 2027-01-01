@@ -89,6 +89,7 @@ public class ExploreDetailActivity extends BaseActivity {
     private InstallTracker.Listener installListener;
     private boolean installCompletedHere;
     private java.io.File pendingReinstallApk;
+    private static final Object CATALOG_LOCK = new Object();
     private final ExecutorService executorService = Executors.newSingleThreadExecutor();
     private MaterialToolbar toolbar;
     private boolean versionsExpanded;
@@ -266,9 +267,11 @@ public class ExploreDetailActivity extends BaseActivity {
         statsExecutor.execute(() -> {
             int count = 0;
             try {
-                List<ExploreApp> catalog = new FdroidIndexManager(this).loadExploreCatalog(new java.util.HashSet<>(), null);
-                count = DeveloperApps.find(catalog, developer, packageName).size();
-            } catch (Exception ignored) {
+                synchronized (CATALOG_LOCK) {
+                    List<ExploreApp> catalog = new FdroidIndexManager(this).loadExploreCatalog(new java.util.HashSet<>(), null);
+                    count = DeveloperApps.find(catalog, developer, packageName).size();
+                }
+            } catch (Exception | OutOfMemoryError ignored) {
             }
             final int found = count;
             runOnUiThread(() -> {
@@ -323,7 +326,7 @@ public class ExploreDetailActivity extends BaseActivity {
             long count = -1L;
             try {
                 count = com.opensourcefinder.app.scanner.IzzyStats.lookup(this, packageName);
-            } catch (Exception ignored) {
+            } catch (Exception | OutOfMemoryError ignored) {
             }
             final long found = count;
             runOnUiThread(() -> {
@@ -369,8 +372,11 @@ public class ExploreDetailActivity extends BaseActivity {
         beginLoad();
         executorService.execute(() -> {
             try {
-                List<ExploreApp> catalog = new FdroidIndexManager(this)
-                        .loadExploreCatalog(Collections.singleton(packageName), null);
+                List<ExploreApp> catalog;
+                synchronized (CATALOG_LOCK) {
+                    catalog = new FdroidIndexManager(this)
+                            .loadExploreCatalog(Collections.singleton(packageName), null);
+                }
                 ExploreApp full = null;
                 for (ExploreApp candidate : catalog) {
                     if (candidate != null && packageName.equals(candidate.getPackageName())) {
@@ -415,7 +421,7 @@ public class ExploreDetailActivity extends BaseActivity {
                     loadDownloadCount();
                     loadDeveloperApps();
                 });
-            } catch (Exception ignored) {
+            } catch (Exception | OutOfMemoryError ignored) {
             } finally {
                 runOnUiThread(this::finishLoad);
             }
@@ -506,6 +512,10 @@ public class ExploreDetailActivity extends BaseActivity {
                 updateActionVisibility();
                 persistResolvedLatestToHome(packageName, fTag, fUrl);
             });
+            } catch (Exception | OutOfMemoryError ignored) {
+                runOnUiThread(() -> {
+                    if (slug.equals(githubLoadedSlug)) githubLoadedSlug = null;
+                });
             } finally {
                 runOnUiThread(this::finishLoad);
             }

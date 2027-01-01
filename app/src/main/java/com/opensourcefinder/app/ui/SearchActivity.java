@@ -463,7 +463,6 @@ public class SearchActivity extends BaseActivity {
                             && a.getInstalledVersionCode() == b.getInstalledVersionCode();
                 }
             });
-            setHasStableIds(true);
         }
 
         @NonNull @Override public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
@@ -499,10 +498,6 @@ public class SearchActivity extends BaseActivity {
             else h.icon.setImageDrawable(com.opensourcefinder.app.ui.IconLoader.empty(SearchActivity.this));
         }
 
-        @Override public long getItemId(int position) {
-            String packageName = getItem(position).getPackageName();
-            return packageName == null ? RecyclerView.NO_ID : packageName.hashCode();
-        }
 
         class VH extends RecyclerView.ViewHolder {
             final TextView name, summary;

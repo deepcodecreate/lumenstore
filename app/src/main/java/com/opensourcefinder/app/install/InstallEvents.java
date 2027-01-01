@@ -73,6 +73,30 @@ public final class InstallEvents {
         else app.registerReceiver(receiver, filter);
     }
 
+    public static synchronized void syncInstalled(Context context) {
+        for (DownloadTracker.Entry e : DownloadTracker.get().snapshot()) {
+            if (e.state != DownloadTracker.State.INSTALLED) continue;
+            String pkg = e.realPackageName != null ? e.realPackageName : e.key;
+            try {
+                android.content.pm.PackageInfo pi = context.getPackageManager().getPackageInfo(pkg, 0);
+                for (MatchedApp m : MatchStore.get(context)) {
+                    if (e.key.equals(m.getPackageName()) || pkg.equals(m.getPackageName())) {
+                        final String oldKey = m.getPackageName();
+                        m.setPackageName(pkg);
+                        InstallState.recordInstalledTag(context, m, e);
+                        InstallState.refresh(context, m);
+                        InstallState.markCurrentIfFromLatest(context, m, e);
+                        try {
+                            m.setAppLabel(context.getPackageManager().getApplicationLabel(pi.applicationInfo).toString());
+                        } catch (Exception ignored) {}
+                        MatchStore.upsertReplacing(context, m, oldKey, e.key);
+                        break;
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+    }
+
     public static void packageChanged(Context context, String packageName) {
         final Context app = context.getApplicationContext();
         WORKER.execute(() -> {
@@ -80,6 +104,7 @@ public final class InstallEvents {
                 AppScanner.invalidateCache();
                 InstallTracker.get().reconcileNow(app);
                 DownloadTracker.get().detectInstalledPackages(app);
+                syncInstalled(app);
                 if (packageName != null) {
                     for (MatchedApp m : MatchStore.get(app)) {
                         if (packageName.equals(m.getPackageName())) {

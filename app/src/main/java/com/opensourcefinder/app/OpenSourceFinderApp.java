@@ -36,6 +36,7 @@ public class OpenSourceFinderApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        CrashLog.install(this);
         LanguageManager.init(this);
         GitHubTokenProvider.init(this);
         RepoMatchCache.init(this);

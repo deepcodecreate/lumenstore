@@ -927,4 +927,11 @@
     <string name="search_suggestion_category">دسته‌بندی</string>
     <string name="update_channel_name">آپدیت برنامه‌ها</string>
     <string name="update_available_title">آپدیت جدید: %1$s</string>
+    <string name="downloads_running">در حال دانلود برنامه‌ها</string>
+    <string name="downloads_resume_all">ادامه‌ی همه</string>
+    <string name="downloads_pause_all">توقف همه</string>
+    <string name="downloads_resumed_count">%1$d دانلود ادامه یافت</string>
+    <string name="downloads_paused_count">%1$d دانلود متوقف شد</string>
+    <string name="crash_title">گزارش آخرین کرش</string>
+    <string name="crash_copy">کپی</string>
 </resources>
